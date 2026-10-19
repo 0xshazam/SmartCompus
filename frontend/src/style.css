@@ -1,0 +1,6 @@
+body { margin: 0; background: #f5f7fb; color: #182b49; font-family: Arial, sans-serif; }
+.campus-shell { max-width: 960px; margin: 48px auto; padding: 32px; }
+.campus-shell header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.campus-shell section { background: white; padding: 24px; border-radius: 12px; margin-top: 24px; }
+.campus-shell button { border: 0; border-radius: 6px; background: #274b8b; color: white; padding: 10px 16px; cursor: pointer; }
+@media(max-width:600px) { .campus-shell { margin: 16px auto; padding: 20px; } }
