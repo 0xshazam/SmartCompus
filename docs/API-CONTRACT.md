@@ -13,6 +13,8 @@ Les éléments « à créer » sont des conventions pour travailler en parallèl
 
 ## Salles — contrat préparatoire
 
+Le détail (endpoints, rôles, erreurs, concurrence, ordre des PR) est dans `docs/contrat-room-reservation.md` (SC-32).
+
 Modèle Room : id (Long), name, capacity (entier positif), location, active.
 
 - GET /api/rooms : catalogue, filtres name et minCapacity.
