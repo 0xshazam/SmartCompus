@@ -1,36 +1,40 @@
-# Contrat partagé — version de préparation
+# Contrat API SmartCampus
 
-Les éléments « à créer » sont des conventions pour travailler en parallèle, pas des fonctionnalités déjà livrées. Conserver ces conventions ou convenir ensemble d'un changement avant de modifier les deux côtés de l'API.
+Conventions communes pour relier les modules. Les endpoints ci-dessous peuvent être livrés progressivement ; le suivi des tâches reste dans Jira.
 
-## Authentification retenue
+## Authentification
 
-- Comptes de démonstration locaux : `admin@smartcompus.com`, `professeur@smartcompus.com`, `etudiant@smartcompus.com` ; mot de passe `1234` (profil `dev`). Le formulaire demande un e-mail.
-- POST /api/auth/login : corps {"email":"...","password":"..."} ; succès {"token":"...","email":"...","authorities":[{"authority":"ROLE_ETUDIANT"}]}.
-- POST /api/auth/verifier_token : en-tête Authorization: Bearer <token> ; vérification conservée depuis le code source.
-- Rôles : ADMIN, PROFESSEUR, ETUDIANT. Mapping interface : admin, professor, student.
-- Les requêtes protégées utilisent le token. Le serveur déduit l'utilisateur du principal authentifié ; le client ne choisit pas l'identité de l'auteur d'une réservation.
-- Les erreurs normalisées et le suivi de trois échecs restent à finaliser dans SC-5/SC-10. Une déconnexion locale ne constitue pas une révocation serveur du JWT.
+- `POST /api/auth/login` : corps `{ "email": "...", "password": "..." }` ; réponse `{ "token": "...", "email": "...", "authorities": [{ "authority": "ROLE_ETUDIANT" }] }`.
+- `POST /api/auth/verifier_token` : vérifie le JWT envoyé dans `Authorization: Bearer <token>`.
+- Rôles : ADMIN, PROFESSEUR, ETUDIANT. Les trois rôles peuvent consulter les salles et gérer leurs propres réservations.
+- La déconnexion efface la session locale ; elle ne révoque pas le JWT côté serveur. Comptes de démonstration et lancement : voir le [README](../README.md).
 
-## Salles — contrat préparatoire
+## Modèles
 
-Modèle Room : id (Long), name, capacity (entier positif), location, active.
+- **Room** : `id`, `name`, `capacity`, `location`, `active`. Une salle est un lieu physique, distinct d'une classe pédagogique. Nom unique, capacité positive ; les salles inactives sont exclues des résultats.
+- **Reservation** : `id`, `roomId`, `startAt`, `endAt`, `status` (ACTIVE ou CANCELLED). Le propriétaire est déduit du JWT côté serveur ; le client n'envoie pas de `userId`.
 
-- GET /api/rooms : catalogue, filtres name et minCapacity.
-- GET /api/rooms/available?startAt=...&endAt=... : disponibilité sur une période ; intégration avec le module réservation à coordonner.
-- La saisie/donnée de démonstration des salles est une tâche technique du module, sans introduire obligatoirement un CRUD administratif complet.
+## Salles et réservations
 
-## Réservations — contrat préparatoire
+Toutes ces routes nécessitent un utilisateur authentifié.
 
-Modèle Reservation : id, roomId, userId (déduit du serveur), startAt, endAt, status (ACTIVE ou CANCELLED).
+| Méthode | Route | Utilisation |
+| --- | --- | --- |
+| GET | `/api/rooms?name=&minCapacity=` | Catalogue trié par nom ; recherche partielle sans distinction de casse et capacité minimale positive. Filtres combinables et facultatifs. |
+| GET | `/api/rooms/available?startAt=&endAt=` | Salles libres pour la période demandée. |
+| POST | `/api/reservations` | Création avec `{ "roomId": 1, "startAt": "...", "endAt": "..." }` ; réponse 201 avec la réservation. |
+| GET | `/api/reservations/mine` | Réservations de l'utilisateur connecté. |
+| POST | `/api/reservations/{id}/cancel` | Annulation par le propriétaire ; réponse 200 avec le statut CANCELLED. |
 
-- POST /api/reservations : corps {roomId, startAt, endAt}.
-- GET /api/reservations/mine : réservations de l'utilisateur authentifié.
-- POST /api/reservations/{id}/cancel : annulation par le propriétaire.
+## Règles communes
 
-Dates : ISO 8601 avec décalage explicite ; échanger en instants cohérents et afficher dans le fuseau Africa/Casablanca. Début strictement avant fin. Deux réservations actives se chevauchent si existing.startAt < requested.endAt ET existing.endAt > requested.startAt. Deux créneaux adjacents sont permis.
+- Dates ISO 8601 avec décalage explicite ; comparer des instants UTC et afficher dans `Africa/Casablanca`. Le début doit précéder la fin.
+- Deux réservations ACTIVE de la même salle se chevauchent si `existing.startAt < requested.endAt` et `existing.endAt > requested.startAt`. Deux créneaux adjacents sont autorisés.
+- Empêcher la double réservation même en cas de requêtes simultanées ; choisir le mécanisme transactionnel lors de l'implémentation. Une requête reçoit 409 uniquement si un conflit réel est détecté.
+- Une réservation annulée libère le créneau. Un utilisateur ne peut pas annuler la réservation d'un autre.
 
-La création doit rester correcte pour deux requêtes simultanées sur la même salle : convenir du mécanisme transactionnel et écrire un test. Les réservations annulées ne bloquent plus la disponibilité. Un client ne peut pas annuler une réservation appartenant à un autre utilisateur.
+## Réponses
 
-## Vérifications et réponses proposées
+400 : paramètres invalides ou manquants ; 401 : authentification absente ou invalide ; 403 : utilisateur non propriétaire ; 404 : salle inconnue/inactive ou réservation introuvable ; 409 : chevauchement ou réservation déjà annulée.
 
-400 pour données invalides, 401 pour absence/échec d'authentification, 403 pour droits insuffisants, 404 pour ressource introuvable, 409 pour conflit de réservation. S'accorder sur un JSON d'erreur commun avant l'intégration des écrans.
+Les erreurs utilisent au minimum `{ "error": "Bad Request", "message": "Explication compréhensible" }`. Un résultat vide est une liste `[]`, avec un message adapté dans l'interface.
