@@ -24,16 +24,19 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-// TODO: remplacer ce bloc par EXACTEMENT les annotations/propriétés de DataInitializerTest
-@SpringBootTest
-@AutoConfigureMockMvc
-@ActiveProfiles("dev")
-@TestPropertySource(properties = {
+@SpringBootTest(properties = {
+        "spring.config.import=",
         "spring.datasource.url=jdbc:h2:mem:smartcampus-room-test;DB_CLOSE_DELAY=-1",
         "spring.datasource.driver-class-name=org.h2.Driver",
-        "spring.jpa.hibernate.ddl-auto=create-drop"
-        // TODO: reprendre ici le mot de passe de seed (1234) s'il est injecté par propriété
+        "spring.datasource.username=sa",
+        "spring.datasource.password=",
+        "spring.jpa.hibernate.ddl-auto=create-drop",
+        "app.jwt.secret=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+        "app.seed.enabled=true",
+        "app.seed.password=1234"
 })
+@AutoConfigureMockMvc
+@ActiveProfiles("dev")
 class RoomControllerTest {
 
     private static final String PASSWORD = "1234";
