@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
 import { ThemeProvider, createTheme, CssBaseline } from '@mui/material';
 import Login from './pages/Login.jsx';
+import RoomsPage from './pages/RoomsPage.jsx';
 
 const theme = createTheme({ palette: { primary: { main: '#274b8b' } } });
 function savedUser() {
@@ -22,7 +23,11 @@ export default function App() {
       <header><strong>SmartCampus</strong><button onClick={onLogout}>Se déconnecter</button></header>
       <h1>Votre espace campus</h1><p>{user.email}</p>
       <p>Rôle : {user.role}</p>
-      <section><h2>Prochaine étape</h2><p>Les modules salles et réservations seront ajoutés dans leurs tickets Jira.</p></section>
+      <nav><Link to={`/${role}/rooms`}>Salles</Link></nav>
+      <Routes>
+        <Route index element={<p>Bienvenue.</p>} />
+        <Route path="rooms" element={<RoomsPage />} />
+      </Routes>
     </main>;
   }
   return <ThemeProvider theme={theme}><CssBaseline /><BrowserRouter><Routes>

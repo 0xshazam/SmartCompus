@@ -34,7 +34,7 @@ public class SecurityConfig {
                 .requestMatchers("/api/auth/**").permitAll()
                 .requestMatchers("/api/admin/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/api/prof/**").hasAuthority("ROLE_PROFESSEUR")
-                .requestMatchers("/api/etudiant/**").hasAuthority("ROLE_ETUDIANT")
+                .requestMatchers("/api/etudiant/**").hasAuthority("ROLE_ETUDIANT").requestMatchers("/api/rooms/**").authenticated()
                 .anyRequest().denyAll())
             .addFilterBefore(new JwtAuthenticationFilter(tokens, users),
                 UsernamePasswordAuthenticationFilter.class);
