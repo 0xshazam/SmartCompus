@@ -110,4 +110,4 @@ Frontend, depuis `frontend/` : `npm ci`, puis `npm run build`.
 
 Après création du dépôt du groupe : cloner ce dépôt à jour, créer une branche liée au ticket (`feature/SC-xx-description`), adapter les éléments utiles de l’archive de référence, tester localement, pousser la branche et ouvrir une PR. Quand le pipeline du dernier commit est vert et la branche à jour avec `main`, l’auteur peut fusionner sa PR. Mettre ensuite le ticket Jira à jour. Le ZIP de référence reste une aide distincte du dépôt partagé.
 
-Documentation complémentaire : `docs/API-CONTRACT.md` (API), `docs/VALIDATION.md` (contrôles réalisés), `docs/SOURCE.md` et `docs/CLEANUP.md` (origine et périmètre).
+Documentation complémentaire : `docs/API-CONTRACT.md` (API), `docs/VALIDATION.md` (contrôles réalisés), `docs/SC-33-SECOND-MACHINE-VALIDATION.md` (prise en main sur une seconde machine), `docs/SOURCE.md` et `docs/CLEANUP.md` (origine et périmètre).
