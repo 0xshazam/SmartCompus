@@ -1,6 +1,6 @@
 # SmartCampus
 
-Backend Spring Boot/Maven (`backend/`), frontend React/Vite (`frontend/`) et MySQL local dans Docker. L’authentification est la première fonctionnalité ; salles et réservations seront ajoutées progressivement.
+Backend Spring Boot/Maven (`backend/`), frontend React/Vite (`frontend/`) et MySQL local dans Docker. Le projet propose l’authentification, la consultation des salles et la gestion des réservations.
 
 Les tâches et leur suivi restent dans [Jira](https://aymanehajry4.atlassian.net/jira/software/projects/SC/boards/3/backlog).
 
@@ -95,6 +95,18 @@ Ouvrir `http://localhost:3000` et se connecter avec un compte ci-dessus. `fronte
 - `docker compose down -v` efface définitivement la base locale : à réserver à une remise à zéro volontaire.
 
 Les variables `MYSQL_*` servent au premier démarrage d’un volume vide. Modifier un mot de passe MySQL dans `.env` après création du volume ne change pas celui enregistré en base. Garder les valeurs existantes ou modifier volontairement le compte MySQL ; recréer le volume n’est une option que si ses données peuvent être perdues.
+
+## Jenkins local et pipeline CI (SC-19)
+
+Depuis la racine : `docker compose up -d jenkins`, puis ouvrir `http://localhost:8080` et terminer l’installation initiale. Le volume `jenkins-data` conserve la configuration et les builds. Jenkins utilise le port local 8080 ; le service Docker `api` publie son port interne 8080 sur `127.0.0.1:8081`, comme le backend lancé depuis IntelliJ. Utiliser un seul mode de lancement du backend à la fois.
+
+Installer le plugin **NodeJS** dans **Manage Jenkins > Plugins**. Dans **Manage Jenkins > Tools > NodeJS installations**, ajouter une installation nommée exactement `NodeJS 22.16.0`, activer l’installation automatique et choisir la version `22.16.0`. Le wrapper du projet fournit Maven 3.9.9 ; le JDK 21 est déjà présent dans l’image Jenkins et compile la cible Java 17.
+
+Créer un job de type **Pipeline**, choisir **Pipeline script from SCM**, puis **Git** : dépôt du groupe, credentials autorisés à lire ce dépôt privé, branche à vérifier et Script Path `Jenkinsfile`. Utiliser la branche `*/main` et le fichier `Jenkinsfile` à la racine. Les credentials Jenkins sont configurés séparément de ceux de Git sur le PC.
+
+Lancer **Build Now**. Le pipeline récupère le commit, compile et teste le backend (`clean test`), puis produit le JAR sans rejouer les tests (`package -DskipTests`) et construit le frontend. Un échec des tests empêche le stage Build. Les rapports JUnit sont publiés ; après succès, le JAR et `frontend/dist/` sont archivés avec empreintes. Aucun test frontend n’est défini pour le moment. Les tests backend utilisent H2 ; les serveurs frontend/backend et MySQL ne sont pas nécessaires à ces contrôles.
+
+Pour déclencher automatiquement le job local, activer **Poll SCM** dans **Configure > Triggers** et saisir `* * * * *` : Jenkins vérifie GitHub chaque minute et lance un build si la branche surveillée a changé. Ce mécanisme ne nécessite pas de webhook accessible depuis Internet. Les contrôles GitHub obligatoires sur les PR restent à configurer séparément.
 
 ## Vérifier avant de partager une modification
 

@@ -15,7 +15,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:3000}
     ports:
-      - "8080:8080"
+      - "127.0.0.1:8081:8080"
     volumes:
       - smartcampus-logs:/app/logs
     depends_on:
@@ -49,11 +49,22 @@ services:
       timeout: 5s
       retries: 20
       start_period: 20s
+  jenkins:
+    image: jenkins/jenkins:2.580.1-jdk21
+    container_name: smartcompus-jenkins
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - jenkins-data:/var/jenkins_home
+    networks:
+      - smartcompus-network
 
 volumes:
   mysql-data:
+  jenkins-data:
   smartcampus-logs:
- 
+
 networks:
   smartcompus-network:
     driver: bridge
