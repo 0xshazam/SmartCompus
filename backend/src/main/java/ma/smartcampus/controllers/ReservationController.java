@@ -32,4 +32,10 @@ public class ReservationController {
     public List<ReservationResponse> findMine(@AuthenticationPrincipal UserPrincipal principal) {
         return service.findMine(principal.getId());
     }
+
+    @PostMapping("/{reservationId}/cancel")
+    public ReservationResponse cancel(@PathVariable Long reservationId,
+                                      @AuthenticationPrincipal UserPrincipal principal) {
+        return service.cancel(reservationId, principal.getId());
+    }
 }

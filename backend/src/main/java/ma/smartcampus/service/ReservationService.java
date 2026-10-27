@@ -7,6 +7,7 @@ import ma.smartcampus.entities.Reservation;
 import ma.smartcampus.entities.ReservationStatus;
 import ma.smartcampus.entities.Room;
 import ma.smartcampus.entities.Utilisateur;
+import ma.smartcampus.exception.ForbiddenOperationException;
 import ma.smartcampus.exception.InvalidRequestException;
 import ma.smartcampus.exception.ReservationConflictException;
 import ma.smartcampus.exception.ResourceNotFoundException;
@@ -60,5 +61,21 @@ public class ReservationService {
         return reservations.findByOwner_IdOrderByStartAtAsc(ownerId).stream()
                 .map(ReservationResponse::from)
                 .toList();
+    }
+
+    @Transactional
+    public ReservationResponse cancel(Long reservationId, Long ownerId) {
+        Reservation reservation = reservations.findById(reservationId)
+                .orElseThrow(() -> new ResourceNotFoundException("Réservation introuvable"));
+
+        if (!reservation.getOwner().getId().equals(ownerId)) {
+            throw new ForbiddenOperationException("Vous ne pouvez annuler que vos propres réservations");
+        }
+        if (reservation.getStatus() == ReservationStatus.CANCELLED) {
+            throw new ReservationConflictException("La réservation est déjà annulée");
+        }
+
+        reservation.cancel();
+        return ReservationResponse.from(reservation);
     }
 }
