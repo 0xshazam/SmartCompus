@@ -75,6 +75,9 @@ class ReservationControllerTest {
 
         mockMvc.perform(get("/api/reservations/mine"))
                 .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/reservations/1/cancel"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test
@@ -247,6 +250,86 @@ class ReservationControllerTest {
         }
 
         assertThat(reservations.countByRoom_IdAndStatus(room.getId(), ReservationStatus.ACTIVE)).isEqualTo(1);
+    }
+
+    @Test
+    void cancel_ownerChangesStatusAndFreesTheRoomPeriod() throws Exception {
+        Room room = activeRooms().get(0);
+        String studentToken = bearer(STUDENT);
+
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", studentToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody(room.getId(), "2026-11-08T09:00:00Z", "2026-11-08T10:00:00Z")))
+                .andExpect(status().isCreated());
+        Long reservationId = reservations.findByOwner_IdOrderByStartAtAsc(users.findByEmail(STUDENT).getId())
+                .get(0).getId();
+
+        mockMvc.perform(post("/api/reservations/{reservationId}/cancel", reservationId)
+                        .header("Authorization", studentToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(reservationId))
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        assertThat(reservations.findById(reservationId).orElseThrow().getStatus())
+                .isEqualTo(ReservationStatus.CANCELLED);
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", bearer(TEACHER))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody(room.getId(), "2026-11-08T09:00:00Z", "2026-11-08T10:00:00Z")))
+                .andExpect(status().isCreated());
+    }
+
+    @Test
+    void cancel_anotherUsersReservation_returns403() throws Exception {
+        Room room = activeRooms().get(0);
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", bearer(STUDENT))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody(room.getId(), "2026-11-09T09:00:00Z", "2026-11-09T10:00:00Z")))
+                .andExpect(status().isCreated());
+        Long reservationId = reservations.findByOwner_IdOrderByStartAtAsc(users.findByEmail(STUDENT).getId())
+                .get(0).getId();
+
+        mockMvc.perform(post("/api/reservations/{reservationId}/cancel", reservationId)
+                        .header("Authorization", bearer(TEACHER)))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.message").value("Vous ne pouvez annuler que vos propres réservations"));
+
+        assertThat(reservations.findById(reservationId).orElseThrow().getStatus())
+                .isEqualTo(ReservationStatus.ACTIVE);
+    }
+
+    @Test
+    void cancel_unknownReservation_returns404() throws Exception {
+        mockMvc.perform(post("/api/reservations/999999/cancel")
+                        .header("Authorization", bearer(STUDENT)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Réservation introuvable"));
+    }
+
+    @Test
+    void cancel_alreadyCancelledReservation_returns409WithoutFurtherChange() throws Exception {
+        Room room = activeRooms().get(0);
+        String token = bearer(STUDENT);
+        mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody(room.getId(), "2026-11-10T09:00:00Z", "2026-11-10T10:00:00Z")))
+                .andExpect(status().isCreated());
+        Long reservationId = reservations.findByOwner_IdOrderByStartAtAsc(users.findByEmail(STUDENT).getId())
+                .get(0).getId();
+
+        mockMvc.perform(post("/api/reservations/{reservationId}/cancel", reservationId)
+                        .header("Authorization", token))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/reservations/{reservationId}/cancel", reservationId)
+                        .header("Authorization", token))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("La réservation est déjà annulée"));
+
+        assertThat(reservations.findById(reservationId).orElseThrow().getStatus())
+                .isEqualTo(ReservationStatus.CANCELLED);
     }
 
     private List<Room> activeRooms() {

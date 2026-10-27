@@ -49,4 +49,8 @@ public class Reservation {
     public Instant getStartAt() { return startAt; }
     public Instant getEndAt() { return endAt; }
     public ReservationStatus getStatus() { return status; }
+
+    public void cancel() {
+        this.status = ReservationStatus.CANCELLED;
+    }
 }

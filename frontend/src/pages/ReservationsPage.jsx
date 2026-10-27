@@ -4,6 +4,11 @@ import {
   Button,
   Chip,
   CircularProgress,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
   FormControl,
   InputLabel,
   MenuItem,
@@ -32,6 +37,8 @@ export default function ReservationsPage() {
   const [endAt, setEndAt] = useState('');
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [reservationToCancel, setReservationToCancel] = useState(null);
+  const [cancellingId, setCancellingId] = useState(null);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
 
@@ -99,6 +106,28 @@ export default function ReservationsPage() {
     }
   }
 
+  async function handleCancel() {
+    if (!reservationToCancel) return;
+
+    setError('');
+    setSuccess('');
+    setCancellingId(reservationToCancel.id);
+    try {
+      const updated = await apiRequest(`/api/reservations/${reservationToCancel.id}/cancel`, {
+        method: 'POST',
+      });
+      setReservations(current => current.map(reservation => (
+        reservation.id === updated.id ? updated : reservation
+      )));
+      setReservationToCancel(null);
+      setSuccess('Réservation annulée.');
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setCancellingId(null);
+    }
+  }
+
   return (
     <section>
       <h2>Mes réservations</h2>
@@ -153,6 +182,7 @@ export default function ReservationsPage() {
               <TableCell>Début</TableCell>
               <TableCell>Fin</TableCell>
               <TableCell>Statut</TableCell>
+              <TableCell align="right">Action</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -168,11 +198,44 @@ export default function ReservationsPage() {
                     size="small"
                   />
                 </TableCell>
+                <TableCell align="right">
+                  {reservation.status === 'ACTIVE' && (
+                    <Button
+                      color="error"
+                      size="small"
+                      onClick={() => setReservationToCancel(reservation)}
+                      disabled={cancellingId !== null}
+                    >
+                      Annuler
+                    </Button>
+                  )}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>
         </Table>
       )}
+      <Dialog
+        open={reservationToCancel !== null}
+        onClose={() => cancellingId === null && setReservationToCancel(null)}
+      >
+        <DialogTitle>Annuler cette réservation ?</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            La réservation de {reservationToCancel && (
+              roomNames.get(reservationToCancel.roomId) || `la salle #${reservationToCancel.roomId}`
+            )} sera conservée dans l'historique avec le statut « Annulée ».
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setReservationToCancel(null)} disabled={cancellingId !== null}>
+            Garder
+          </Button>
+          <Button color="error" onClick={handleCancel} disabled={cancellingId !== null} autoFocus>
+            {cancellingId ? 'Annulation…' : 'Confirmer l’annulation'}
+          </Button>
+        </DialogActions>
+      </Dialog>
     </section>
   );
 }

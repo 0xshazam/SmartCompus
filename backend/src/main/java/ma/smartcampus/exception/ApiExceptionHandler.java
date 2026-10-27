@@ -38,6 +38,11 @@ public class ApiExceptionHandler {
         return error(HttpStatus.CONFLICT, e.getMessage());
     }
 
+    @ExceptionHandler(ForbiddenOperationException.class)
+    public ResponseEntity<ApiErrorResponse> forbidden(ForbiddenOperationException e) {
+        return error(HttpStatus.FORBIDDEN, e.getMessage());
+    }
+
     private String messageOf(Exception e) {
         return e instanceof InvalidRequestException ? e.getMessage() : "Paramètre invalide ou manquant";
     }
