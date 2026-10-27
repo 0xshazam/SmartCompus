@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, CircularProgress, Table, TableBody, TableCell, TableHead, TableRow, TextField, Stack } from '@mui/material';
 
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8081';
+import { API_BASE_URL } from '../api';
 
 export default function RoomsPage() {
   const [rooms, setRooms] = useState([]);
@@ -24,11 +24,11 @@ export default function RoomsPage() {
 
     setLoading(true);
     const request = periodMode
-      ? fetch(`${API}/api/rooms/available?${new URLSearchParams({
+      ? fetch(`${API_BASE_URL}/api/rooms/available?${new URLSearchParams({
           startAt: new Date(startAt).toISOString(),
           endAt: new Date(endAt).toISOString(),
         })}`, { headers: { Authorization: `Bearer ${localStorage.getItem('token')}` } })
-      : fetch(`${API}/api/rooms?${(() => {
+      : fetch(`${API_BASE_URL}/api/rooms?${(() => {
           const params = new URLSearchParams();
           if (name.trim()) params.set('name', name.trim());
           if (minCapacity) params.set('minCapacity', minCapacity);

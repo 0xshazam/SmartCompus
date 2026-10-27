@@ -1,4 +1,4 @@
-target/*.jar.original
-.mvn
-.git
-*.md
+**
+!Dockerfile
+!target/
+!target/*.jar
