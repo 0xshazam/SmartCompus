@@ -12,6 +12,8 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -19,6 +21,8 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.hasSize;
+import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -65,6 +69,29 @@ class RoomControllerTest {
 
     private String bearer(String email) throws Exception {
         return "Bearer " + login(email, PASSWORD);
+    }
+
+    /** Id de la salle nommée {@code name} dans le catalogue (suppose qu'elle existe, cf. seed). */
+    private Long roomId(String name) throws Exception {
+        MvcResult result = mockMvc.perform(get("/api/rooms")
+                        .param("name", name)
+                        .header("Authorization", bearer(STUDENT)))
+                .andReturn();
+        JsonNode rooms = objectMapper.readTree(result.getResponse().getContentAsString());
+        return rooms.get(0).get("id").asLong();
+    }
+
+    /** Crée une réservation ACTIVE pour {@code email} et renvoie son id. */
+    private Long reserve(String email, Long roomId, Instant startAt, Instant endAt) throws Exception {
+        String body = objectMapper.writeValueAsString(Map.of(
+                "roomId", roomId, "startAt", startAt.toString(), "endAt", endAt.toString()));
+        MvcResult result = mockMvc.perform(post("/api/reservations")
+                        .header("Authorization", bearer(email))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
     }
 
     // 1. Sans jeton -> 401
@@ -146,5 +173,87 @@ class RoomControllerTest {
                             .header("Authorization", bearer(email)))
                     .andExpect(status().isOk());
         }
+    }
+
+    // --- GET /api/rooms/available (SC-11 PR2) ---
+
+    // 7. Sans jeton -> 401
+    @Test
+    void getAvailableRooms_withoutToken_returns401() throws Exception {
+        Instant start = Instant.now().plus(1, ChronoUnit.DAYS);
+        Instant end = start.plus(1, ChronoUnit.HOURS);
+        mockMvc.perform(get("/api/rooms/available")
+                        .param("startAt", start.toString())
+                        .param("endAt", end.toString()))
+                .andExpect(status().isUnauthorized());
+    }
+
+    // 8. Aucune réservation sur la période -> toutes les salles actives (4)
+    @Test
+    void getAvailableRooms_withNoReservations_returnsAllActiveRooms() throws Exception {
+        Instant start = Instant.now().plus(2, ChronoUnit.DAYS);
+        Instant end = start.plus(1, ChronoUnit.HOURS);
+        mockMvc.perform(get("/api/rooms/available")
+                        .param("startAt", start.toString())
+                        .param("endAt", end.toString())
+                        .header("Authorization", bearer(STUDENT)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(4)));
+    }
+
+    // 9. Une réservation ACTIVE qui chevauche -> la salle réservée est absente
+    @Test
+    void getAvailableRooms_withOverlappingActiveReservation_excludesThatRoom() throws Exception {
+        Long a102 = roomId("Salle A102");
+        Instant start = Instant.now().plus(3, ChronoUnit.DAYS);
+        Instant end = start.plus(2, ChronoUnit.HOURS);
+        reserve(TEACHER, a102, start, end);
+
+        // même période : A102 absente
+        mockMvc.perform(get("/api/rooms/available")
+                        .param("startAt", start.toString())
+                        .param("endAt", end.toString())
+                        .header("Authorization", bearer(STUDENT)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[*].name", not(hasItem("Salle A102"))));
+    }
+
+    // 10. Réservation qui se termine pile au début de la période demandée -> pas de conflit (créneaux adjacents)
+    @Test
+    void getAvailableRooms_withReservationEndingAtRequestStart_includesRoom() throws Exception {
+        Long a102 = roomId("Salle A102");
+        Instant reservedStart = Instant.now().plus(4, ChronoUnit.DAYS);
+        Instant reservedEnd = reservedStart.plus(1, ChronoUnit.HOURS);
+        reserve(TEACHER, a102, reservedStart, reservedEnd);
+
+        // la période demandée commence exactement quand la réservation finit
+        mockMvc.perform(get("/api/rooms/available")
+                        .param("startAt", reservedEnd.toString())
+                        .param("endAt", reservedEnd.plus(1, ChronoUnit.HOURS).toString())
+                        .header("Authorization", bearer(STUDENT)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].name", containsInAnyOrder("Salle A101", "Salle A102", "Amphi 1", "Labo Info 1")));
+    }
+
+    // 11. startAt après endAt -> 400
+    @Test
+    void getAvailableRooms_withStartAfterEnd_returns400() throws Exception {
+        Instant start = Instant.now().plus(5, ChronoUnit.DAYS);
+        Instant end = start.minus(1, ChronoUnit.HOURS);
+        mockMvc.perform(get("/api/rooms/available")
+                        .param("startAt", start.toString())
+                        .param("endAt", end.toString())
+                        .header("Authorization", bearer(STUDENT)))
+                .andExpect(status().isBadRequest());
+    }
+
+    // 12. Paramètre manquant -> 400 (pas une erreur 500/générique)
+    @Test
+    void getAvailableRooms_withMissingEndAt_returns400() throws Exception {
+        mockMvc.perform(get("/api/rooms/available")
+                        .param("startAt", Instant.now().plus(6, ChronoUnit.DAYS).toString())
+                        .header("Authorization", bearer(STUDENT)))
+                .andExpect(status().isBadRequest());
     }
 }
