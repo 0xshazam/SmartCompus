@@ -96,6 +96,18 @@ Ouvrir `http://localhost:3000` et se connecter avec un compte ci-dessus. `fronte
 
 Les variables `MYSQL_*` servent au premier démarrage d’un volume vide. Modifier un mot de passe MySQL dans `.env` après création du volume ne change pas celui enregistré en base. Garder les valeurs existantes ou modifier volontairement le compte MySQL ; recréer le volume n’est une option que si ses données peuvent être perdues.
 
+## Jenkins local et pipeline CI (SC-19)
+
+Depuis la racine : `docker compose up -d jenkins`, puis ouvrir `http://localhost:8080` et terminer l’installation initiale. Le volume `jenkins-data` conserve la configuration et les builds.
+
+Installer le plugin **NodeJS** dans **Manage Jenkins > Plugins**. Dans **Manage Jenkins > Tools > NodeJS installations**, ajouter une installation nommée exactement `NodeJS 22.16.0`, activer l’installation automatique et choisir la version `22.16.0`. Le wrapper du projet fournit Maven 3.9.9 ; le JDK 21 est déjà présent dans l’image Jenkins et compile la cible Java 17.
+
+Créer un job de type **Pipeline**, choisir **Pipeline script from SCM**, puis **Git** : dépôt du groupe, credentials autorisés à lire ce dépôt privé, branche à vérifier et Script Path `Jenkinsfile`. Commencer par la branche SC-19 contenant le fichier, puis utiliser `main` après fusion. Les credentials Jenkins sont configurés séparément de ceux de Git sur le PC.
+
+Lancer **Build Now**. Le pipeline récupère le commit, compile et teste le backend (`clean test`), puis produit le JAR sans rejouer les tests (`package -DskipTests`) et construit le frontend. Un échec des tests empêche le stage Build. Les rapports JUnit sont publiés ; après succès, le JAR et `frontend/dist/` sont archivés avec empreintes. Aucun test frontend n’est défini pour le moment. Les tests backend utilisent H2 ; les serveurs frontend/backend et MySQL ne sont pas nécessaires à ces contrôles.
+
+Le déclenchement automatique et les contrôles GitHub obligatoires seront configurés après validation de cette première exécution manuelle.
+
 ## Vérifier avant de partager une modification
 
 Backend, depuis `backend/` :
