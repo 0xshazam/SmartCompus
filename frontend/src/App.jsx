@@ -3,17 +3,25 @@ import { BrowserRouter, Routes, Route, Navigate, Link } from 'react-router-dom';
 import { ThemeProvider, createTheme, CssBaseline } from '@mui/material';
 import Login from './pages/Login.jsx';
 import RoomsPage from './pages/RoomsPage.jsx';
+import ReservationsPage from './pages/ReservationsPage.jsx';
+import { clearSession } from './api.js';
 
 const theme = createTheme({ palette: { primary: { main: '#274b8b' } } });
 function savedUser() {
-  try { return JSON.parse(localStorage.getItem('user') || 'null'); }
-  catch { return null; }
+  try {
+    const user = JSON.parse(localStorage.getItem('user') || 'null');
+    if (user && localStorage.getItem('token')) return user;
+  } catch {
+    // Invalid persisted data is handled like a logged-out session.
+  }
+  clearSession();
+  return null;
 }
 export default function App() {
   const [user, setUser] = useState(savedUser);
   function onLogin(value) { setUser(value); localStorage.setItem('user', JSON.stringify(value)); }
   function onLogout() {
-    for (const key of ['user', 'token', 'email']) localStorage.removeItem(key);
+    clearSession();
     setUser(null);
   }
   function space(role) {
@@ -23,10 +31,14 @@ export default function App() {
       <header><strong>SmartCampus</strong><button onClick={onLogout}>Se déconnecter</button></header>
       <h1>Votre espace campus</h1><p>{user.email}</p>
       <p>Rôle : {user.role}</p>
-      <nav><Link to={`/${role}/rooms`}>Salles</Link></nav>
+      <nav>
+        <Link to={`/${role}/rooms`}>Salles</Link>
+        <Link to={`/${role}/reservations`}>Réservations</Link>
+      </nav>
       <Routes>
         <Route index element={<p>Bienvenue.</p>} />
         <Route path="rooms" element={<RoomsPage />} />
+        <Route path="reservations" element={<ReservationsPage />} />
       </Routes>
     </main>;
   }
