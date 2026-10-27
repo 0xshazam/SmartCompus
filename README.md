@@ -106,7 +106,7 @@ Créer un job de type **Pipeline**, choisir **Pipeline script from SCM**, puis *
 
 Lancer **Build Now**. Le pipeline récupère le commit, compile et teste le backend (`clean test`), puis produit le JAR sans rejouer les tests (`package -DskipTests`) et construit le frontend. Un échec des tests empêche le stage Build. Les rapports JUnit sont publiés ; après succès, le JAR et `frontend/dist/` sont archivés avec empreintes. Aucun test frontend n’est défini pour le moment. Les tests backend utilisent H2 ; les serveurs frontend/backend et MySQL ne sont pas nécessaires à ces contrôles.
 
-Le déclenchement automatique et les contrôles GitHub obligatoires seront configurés après validation de cette première exécution manuelle.
+Pour déclencher automatiquement le job local, activer **Poll SCM** dans **Configure > Triggers** et saisir `* * * * *` : Jenkins vérifie GitHub chaque minute et lance un build si la branche surveillée a changé. Ce mécanisme ne nécessite pas de webhook accessible depuis Internet. Les contrôles GitHub obligatoires sur les PR restent à configurer séparément.
 
 ## Vérifier avant de partager une modification
 
