@@ -8,7 +8,7 @@ Les tâches et leur suivi restent dans [Jira](https://aymanehajry4.atlassian.net
 
 - Docker Desktop démarré en mode conteneurs Linux, avec Docker Compose v2.
 - JDK 17 ou compatible (cible Java 17), Maven ou le wrapper fourni dans `backend/`.
-- Node.js 22 et npm. Les ports locaux 3307 (MySQL), 8081 (API) et 3000 (frontend) doivent être libres.
+- Node.js 22 et npm. Les ports locaux 3307 (MySQL), 8080 (Jenkins), 8081 (API) et 3000 (frontend) doivent être libres.
 
 ## 1. Préparer la configuration locale
 
@@ -39,14 +39,16 @@ Garder la syntaxe `CLE=valeur`, sans guillemets, sans espaces autour de `=`. Les
 
 `DB_URL` pointe vers `localhost:3307`, car le backend tourne sur la machine. Les options de cette URL sont réservées à cette base de développement locale. Le frontend utilise `VITE_API_URL=http://localhost:8081` dans `frontend/.env.local`.
 
-## 2. Démarrer MySQL
+## 2. Démarrer l’infrastructure de développement
 
 Toujours depuis la racine :
 
 ```powershell
-docker compose up -d --wait mysql
+docker compose up -d
 docker compose ps
 ```
+
+`docker-compose.yml` démarre seulement MySQL et Jenkins. Le backend se lance dans IntelliJ et le frontend avec `npm run dev` : les changements ne demandent pas de reconstruire les images applicatives.
 
 Configuration à la racine : `docker-compose.yml`. Image officielle : `mysql:8.4.11`. Compose crée la base `smartcampus`, son utilisateur, le réseau bridge et le volume nommé `mysql-data`, monté dans `/var/lib/mysql`. Le port est publié uniquement sur `127.0.0.1:3307`. Dans IntelliJ, une connexion SQL éventuelle utilise `localhost`, port `3307`, base/utilisateur `smartcampus` et `DB_PASSWORD`.
 
@@ -90,23 +92,47 @@ Ouvrir `http://localhost:3000` et se connecter avec un compte ci-dessus. `fronte
 ## Arrêter et reprendre
 
 - Arrêter les terminaux backend/frontend avec `Ctrl+C`.
-- Depuis la racine, `docker compose stop` arrête MySQL ; `docker compose up -d --wait mysql` le relance.
+- Depuis la racine, `docker compose stop` arrête l’infrastructure ; `docker compose up -d` la relance.
 - `docker compose down` retire les conteneurs et le réseau mais conserve le volume et les données.
 - `docker compose down -v` efface définitivement la base locale : à réserver à une remise à zéro volontaire.
 
 Les variables `MYSQL_*` servent au premier démarrage d’un volume vide. Modifier un mot de passe MySQL dans `.env` après création du volume ne change pas celui enregistré en base. Garder les valeurs existantes ou modifier volontairement le compte MySQL ; recréer le volume n’est une option que si ses données peuvent être perdues.
 
-## Jenkins local et pipeline CI (SC-19)
+## Jenkins et publication privée GHCR (SC-19 / SC-21)
 
-Depuis la racine : `docker compose up -d jenkins`, puis ouvrir `http://localhost:8080` et terminer l’installation initiale. Le volume `jenkins-data` conserve la configuration et les builds. Jenkins utilise le port local 8080 ; le service Docker `api` publie son port interne 8080 sur `127.0.0.1:8081`, comme le backend lancé depuis IntelliJ. Utiliser un seul mode de lancement du backend à la fois.
+Jenkins écoute sur `http://localhost:8080` ; `jenkins-data` conserve ses réglages et ses builds. Le Dockerfile `infra/jenkins/Dockerfile` ajoute Docker CLI et Buildx. Le socket Docker Desktop est monté pour permettre la construction des images : les jobs Jenkins ont donc le contrôle de ce moteur, à réserver au code de confiance de l’équipe. Jenkins conserve son utilisateur non-root et son volume existant. Lors d’une mise à jour de ce Dockerfile : `docker compose up -d --build jenkins`. Sur Linux, renseigner `DOCKER_GID` dans `.env` si le groupe du socket diffère du groupe 0 utilisé par défaut pour Docker Desktop.
 
-Installer le plugin **NodeJS** dans **Manage Jenkins > Plugins**. Dans **Manage Jenkins > Tools > NodeJS installations**, ajouter une installation nommée exactement `NodeJS 22.16.0`, activer l’installation automatique et choisir la version `22.16.0`. Le wrapper du projet fournit Maven 3.9.9 ; le JDK 21 est déjà présent dans l’image Jenkins et compile la cible Java 17.
+Installer le plugin **NodeJS**, puis ajouter dans **Manage Jenkins > Tools** une installation nommée exactement `NodeJS 22.16.0`, version `22.16.0`. Le wrapper fournit Maven 3.9.9 et l’image Jenkins contient le JDK 21 pour compiler Java 17.
 
-Créer un job de type **Pipeline**, choisir **Pipeline script from SCM**, puis **Git** : dépôt du groupe, credentials autorisés à lire ce dépôt privé, branche à vérifier et Script Path `Jenkinsfile`. Utiliser la branche `*/main` et le fichier `Jenkinsfile` à la racine. Les credentials Jenkins sont configurés séparément de ceux de Git sur le PC.
+Job **Pipeline**, définition **Pipeline script from SCM**, Git, dépôt privé du groupe, credential SSH existant et Script Path `Jenkinsfile`. La branche habituelle est `*/main`. Sélectionner temporairement une branche de contribution pour la vérifier avant fusion ; la publication est réservée à `main`.
 
-Lancer **Build Now**. Le pipeline récupère le commit, compile et teste le backend (`clean test`), puis produit le JAR sans rejouer les tests (`package -DskipTests`) et construit le frontend. Un échec des tests empêche le stage Build. Les rapports JUnit sont publiés ; après succès, le JAR et `frontend/dist/` sont archivés avec empreintes. Aucun test frontend n’est défini pour le moment. Les tests backend utilisent H2 ; les serveurs frontend/backend et MySQL ne sont pas nécessaires à ces contrôles.
+Flux : **Checkout → Test → Build → Archive artifacts → Build images → Publish images**. Maven teste le backend puis produit le JAR sans rejouer les tests. Vite génère `dist/` avec une URL d’API relative ; Nginx relaie `/api/` vers le backend. Les Dockerfiles copient uniquement le JAR et `dist/` de cette exécution, sans recompilation. Les tests backend utilisent H2 ; aucun test frontend n’est encore défini.
 
-Pour déclencher automatiquement le job local, activer **Poll SCM** dans **Configure > Triggers** et saisir `* * * * *` : Jenkins vérifie GitHub chaque minute et lance un build si la branche surveillée a changé. Ce mécanisme ne nécessite pas de webhook accessible depuis Internet. Les contrôles GitHub obligatoires sur les PR restent à configurer séparément.
+Images : `ghcr.io/0xshazam/smartcompus-backend` et `ghcr.io/0xshazam/smartcompus-frontend`. Chaque publication utilise `sha-<12 caractères du commit>` et met à jour `main`. Les labels indiquent le dépôt et la révision. GHCR crée les nouveaux packages privés par défaut : vérifier leur visibilité et leur association au dépôt privé dans GitHub **Packages**, ainsi que les accès de l’équipe.
+
+Dans GitHub, créer un **Personal access token (classic)** avec `write:packages` (lecture incluse), sans `delete:packages`. Dans **Manage Jenkins > Credentials**, ajouter un credential **Username with password**, utilisateur `0xshazam`, mot de passe = token, ID **`ghcr-smartcompus`**. Le token reste dans Jenkins, jamais dans Git ou dans le chat. Il est distinct du credential SSH.
+
+**Poll SCM**, avec `* * * * *`, vérifie la branche configurée chaque minute. Le paramètre `PUBLISH_IMAGES` désactive la publication si besoin. Les artefacts applicatifs sont archivés avant les étapes Docker ; `images.env` et les deux fichiers de livraison le sont après publication réussie. Ce polling n’est pas un contrôle GitHub obligatoire sur chaque PR.
+
+## Exécuter la version livrée, sans compiler
+
+Récupérer seulement `docker-compose.delivery.yml` et `.env.delivery.example`. Aucun code source, Maven ou Node.js n’est nécessaire. Après publication des images :
+
+```powershell
+Copy-Item .env.delivery.example .env.delivery
+# Remplir les trois secrets replace-with-... dans .env.delivery.
+docker login ghcr.io -u VOTRE_COMPTE_GITHUB
+docker compose --env-file .env.delivery -f docker-compose.delivery.yml pull
+docker compose --env-file .env.delivery -f docker-compose.delivery.yml up -d --wait
+```
+
+Saisir pour GHCR un token personnel `read:packages` d’un compte autorisé à lire les packages privés. Chaque membre utilise son propre token ; ne pas partager celui de Jenkins.
+
+Ouvrir `http://localhost:3001`. Frontend, API et MySQL utilisent un projet Compose distinct, avec un réseau et un volume dédiés. L’API et MySQL n’exposent aucun port sur l’hôte. La démonstration utilise le profil `dev` pour initialiser les comptes et les salles ; les e-mails sont ceux du tableau ci-dessus, avec le mot de passe `DEV_SEED_PASSWORD` de `.env.delivery`.
+
+`IMAGE_TAG=main` suit la dernière livraison ; `IMAGE_TAG=sha-...` fixe les deux images au même commit. `DELIVERY_PORT` modifie le port web. Cette configuration est une démonstration locale, pas un déploiement de production. MySQL est conservé pour rester cohérent avec le projet.
+
+Logs : `docker compose --env-file .env.delivery -f docker-compose.delivery.yml logs -f`. Arrêt : même commande Compose suivie de `down`. Le volume de livraison est conservé et ne contient pas les données de développement.
 
 ## Vérifier avant de partager une modification
 

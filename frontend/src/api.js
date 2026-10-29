@@ -1,4 +1,4 @@
-const API = import.meta.env.VITE_API_URL || 'http://localhost:8081';
+export const API_BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8081';
 
 export function clearSession() {
   for (const key of ['user', 'token', 'email']) {
@@ -14,7 +14,7 @@ export async function apiRequest(path, options = {}) {
     headers.set('Content-Type', 'application/json');
   }
 
-  const response = await fetch(`${API}${path}`, { ...options, headers });
+  const response = await fetch(`${API_BASE_URL}${path}`, { ...options, headers });
   const text = await response.text();
   let data = null;
   if (text) {
