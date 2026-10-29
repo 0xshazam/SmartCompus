@@ -180,7 +180,7 @@ class RoomControllerTest {
     // 7. Sans jeton -> 401
     @Test
     void getAvailableRooms_withoutToken_returns401() throws Exception {
-        Instant start = Instant.now().plus(1, ChronoUnit.DAYS);
+        Instant start = Instant.now().truncatedTo(ChronoUnit.MILLIS).plus(1, ChronoUnit.DAYS);
         Instant end = start.plus(1, ChronoUnit.HOURS);
         mockMvc.perform(get("/api/rooms/available")
                         .param("startAt", start.toString())
@@ -191,7 +191,7 @@ class RoomControllerTest {
     // 8. Aucune réservation sur la période -> toutes les salles actives (4)
     @Test
     void getAvailableRooms_withNoReservations_returnsAllActiveRooms() throws Exception {
-        Instant start = Instant.now().plus(2, ChronoUnit.DAYS);
+        Instant start = Instant.now().truncatedTo(ChronoUnit.MILLIS).plus(2, ChronoUnit.DAYS);
         Instant end = start.plus(1, ChronoUnit.HOURS);
         mockMvc.perform(get("/api/rooms/available")
                         .param("startAt", start.toString())
@@ -205,7 +205,7 @@ class RoomControllerTest {
     @Test
     void getAvailableRooms_withOverlappingActiveReservation_excludesThatRoom() throws Exception {
         Long a102 = roomId("Salle A102");
-        Instant start = Instant.now().plus(3, ChronoUnit.DAYS);
+        Instant start = Instant.now().truncatedTo(ChronoUnit.MILLIS).plus(3, ChronoUnit.DAYS);
         Instant end = start.plus(2, ChronoUnit.HOURS);
         reserve(TEACHER, a102, start, end);
 
@@ -223,7 +223,7 @@ class RoomControllerTest {
     @Test
     void getAvailableRooms_withReservationEndingAtRequestStart_includesRoom() throws Exception {
         Long a102 = roomId("Salle A102");
-        Instant reservedStart = Instant.now().plus(4, ChronoUnit.DAYS);
+        Instant reservedStart = Instant.now().truncatedTo(ChronoUnit.MILLIS).plus(4, ChronoUnit.DAYS);
         Instant reservedEnd = reservedStart.plus(1, ChronoUnit.HOURS);
         reserve(TEACHER, a102, reservedStart, reservedEnd);
 
@@ -239,7 +239,7 @@ class RoomControllerTest {
     // 11. startAt après endAt -> 400
     @Test
     void getAvailableRooms_withStartAfterEnd_returns400() throws Exception {
-        Instant start = Instant.now().plus(5, ChronoUnit.DAYS);
+        Instant start = Instant.now().truncatedTo(ChronoUnit.MILLIS).plus(5, ChronoUnit.DAYS);
         Instant end = start.minus(1, ChronoUnit.HOURS);
         mockMvc.perform(get("/api/rooms/available")
                         .param("startAt", start.toString())
@@ -252,7 +252,7 @@ class RoomControllerTest {
     @Test
     void getAvailableRooms_withMissingEndAt_returns400() throws Exception {
         mockMvc.perform(get("/api/rooms/available")
-                        .param("startAt", Instant.now().plus(6, ChronoUnit.DAYS).toString())
+                        .param("startAt", Instant.now().truncatedTo(ChronoUnit.MILLIS).plus(6, ChronoUnit.DAYS).toString())
                         .header("Authorization", bearer(STUDENT)))
                 .andExpect(status().isBadRequest());
     }
