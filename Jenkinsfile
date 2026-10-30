@@ -7,11 +7,10 @@ pipeline {
     }
     parameters {
         booleanParam(name: 'PUBLISH_IMAGES', defaultValue: true,
-                     description: 'Publier les images privees GHCR apres succes (main uniquement).')
+                     description: 'Publier les images sur Docker Hub apres succes (main uniquement).')
     }
     environment {
-        BACKEND_IMAGE = 'docker.io/hajry/smartcampus-backend'
-        FRONTEND_IMAGE = 'docker.io/hajry/smartcampus-frontend'
+        IMAGE_REPO = 'docker.io/hajry/smartcampus'
     }
     stages {
         stage('Checkout') {
@@ -46,8 +45,8 @@ pipeline {
             steps {
                 sh '''docker version
                     docker buildx version
-                    docker buildx build --load --label "org.opencontainers.image.revision=$GIT_COMMIT" --tag "$BACKEND_IMAGE:$IMAGE_TAG" backend
-                    docker buildx build --load --label "org.opencontainers.image.revision=$GIT_COMMIT" --tag "$FRONTEND_IMAGE:$IMAGE_TAG" frontend'''
+                    docker buildx build --load --label "org.opencontainers.image.revision=$GIT_COMMIT" --tag "$IMAGE_REPO:backend-$IMAGE_TAG" backend
+                    docker buildx build --load --label "org.opencontainers.image.revision=$GIT_COMMIT" --tag "$IMAGE_REPO:frontend-$IMAGE_TAG" frontend'''
             }
         }
         stage('Publish images') {
@@ -60,12 +59,12 @@ pipeline {
                         export DOCKER_CONFIG
                         trap 'rm -rf "$DOCKER_CONFIG"' EXIT
                         printf '%s' "$REGISTRY_TOKEN" | docker login --username "$REGISTRY_USER" --password-stdin
-                        docker push "$BACKEND_IMAGE:$IMAGE_TAG"
-                        docker push "$FRONTEND_IMAGE:$IMAGE_TAG"
-                        docker tag "$BACKEND_IMAGE:$IMAGE_TAG" "$BACKEND_IMAGE:main"
-                        docker tag "$FRONTEND_IMAGE:$IMAGE_TAG" "$FRONTEND_IMAGE:main"
-                        docker push "$BACKEND_IMAGE:main"
-                        docker push "$FRONTEND_IMAGE:main"'''
+                        docker push "$IMAGE_REPO:backend-$IMAGE_TAG"
+                        docker push "$IMAGE_REPO:frontend-$IMAGE_TAG"
+                        docker tag "$IMAGE_REPO:backend-$IMAGE_TAG" "$IMAGE_REPO:backend-main"
+                        docker tag "$IMAGE_REPO:frontend-$IMAGE_TAG" "$IMAGE_REPO:frontend-main"
+                        docker push "$IMAGE_REPO:backend-main"
+                        docker push "$IMAGE_REPO:frontend-main"'''
                 }
                 writeFile file: 'images.env', text: "IMAGE_TAG=${env.IMAGE_TAG}\n"
                 archiveArtifacts artifacts: 'images.env,docker-compose.delivery.yml,.env.delivery.example', fingerprint: true
