@@ -59,7 +59,7 @@ pipeline {
                         DOCKER_CONFIG=$(mktemp -d)
                         export DOCKER_CONFIG
                         trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-                        printf '%s' "$REGISTRY_TOKEN" | docker login --hajry "$REGISTRY_USER" --password-stdin
+                        printf '%s' "$REGISTRY_TOKEN" | docker login --username "$REGISTRY_USER" --password-stdin
                         docker push "$BACKEND_IMAGE:$IMAGE_TAG"
                         docker push "$FRONTEND_IMAGE:$IMAGE_TAG"
                         docker tag "$BACKEND_IMAGE:$IMAGE_TAG" "$BACKEND_IMAGE:main"
