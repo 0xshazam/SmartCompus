@@ -10,8 +10,8 @@ pipeline {
                      description: 'Publier les images privees GHCR apres succes (main uniquement).')
     }
     environment {
-        BACKEND_IMAGE = 'ghcr.io/0xshazam/smartcompus-backend'
-        FRONTEND_IMAGE = 'ghcr.io/0xshazam/smartcompus-frontend'
+        BACKEND_IMAGE = 'docker.io/hajry/smartcampus-backend'
+        FRONTEND_IMAGE = 'docker.io/hajry/smartcampus-frontend'
     }
     stages {
         stage('Checkout') {
@@ -53,13 +53,13 @@ pipeline {
         stage('Publish images') {
             when { expression { params.PUBLISH_IMAGES && env.GIT_BRANCH in ['origin/main', 'main'] } }
             steps {
-                withCredentials([usernamePassword(credentialsId: 'ghcr-smartcompus',
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-aymen',
                                  usernameVariable: 'REGISTRY_USER', passwordVariable: 'REGISTRY_TOKEN')]) {
                     sh '''set +x
                         DOCKER_CONFIG=$(mktemp -d)
                         export DOCKER_CONFIG
                         trap 'rm -rf "$DOCKER_CONFIG"' EXIT
-                        printf '%s' "$REGISTRY_TOKEN" | docker login ghcr.io --username "$REGISTRY_USER" --password-stdin
+                        printf '%s' "$REGISTRY_TOKEN" | docker login --hajry "$REGISTRY_USER" --password-stdin
                         docker push "$BACKEND_IMAGE:$IMAGE_TAG"
                         docker push "$FRONTEND_IMAGE:$IMAGE_TAG"
                         docker tag "$BACKEND_IMAGE:$IMAGE_TAG" "$BACKEND_IMAGE:main"
