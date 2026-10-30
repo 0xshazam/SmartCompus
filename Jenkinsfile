@@ -10,6 +10,7 @@ pipeline {
                      description: 'Publier les images sur Docker Hub apres succes (main uniquement).')
     }
     environment {
+        // Deux images dans un même dépôt Docker Hub, distinguées par leurs tags.
         IMAGE_REPO = 'docker.io/hajry/smartcampus'
     }
     stages {
@@ -32,6 +33,7 @@ pipeline {
                 dir('backend') { sh 'sh ./mvnw -B package -DskipTests' }
                 dir('frontend') {
                     sh 'npm ci'
+                    // URL relative : Nginx relaie /api/ vers le backend livré.
                     sh 'VITE_API_URL= npm run build'
                 }
             }
@@ -41,6 +43,7 @@ pipeline {
                 archiveArtifacts artifacts: 'backend/target/*.jar,frontend/dist/**', fingerprint: true
             }
         }
+        // Les Dockerfiles utilisent le JAR et dist/ produits juste au-dessus.
         stage('Build images') {
             steps {
                 sh '''docker version
@@ -50,6 +53,7 @@ pipeline {
             }
         }
         stage('Publish images') {
+            // Les branches sont vérifiées ; seule main publie les images.
             when { expression { params.PUBLISH_IMAGES && env.GIT_BRANCH in ['origin/main', 'main'] } }
             steps {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub-aymen',
