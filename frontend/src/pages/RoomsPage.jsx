@@ -43,15 +43,21 @@ export default function RoomsPage() {
   }, [name, minCapacity, startAt, endAt, periodMode]);
 
   return (
-    <section>
-      <h2>Salles</h2>
-      <Stack direction="row" spacing={2} sx={{ mb: 1 }}>
+    <section className="page-section">
+      <div className="page-heading">
+        <div>
+          <span className="section-eyebrow">Catalogue du campus</span>
+          <h2>Salles</h2>
+          <p>Recherchez une salle par nom, capacité ou disponibilité.</p>
+        </div>
+      </div>
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} className="filter-bar">
         <TextField label="Nom" size="small" value={name} onChange={e => setName(e.target.value)}
                    disabled={periodMode} />
         <TextField label="Capacité min." size="small" type="number" value={minCapacity}
                    onChange={e => setMinCapacity(e.target.value)} disabled={periodMode} />
       </Stack>
-      <Stack direction="row" spacing={2} sx={{ mb: 2 }} alignItems="center">
+      <Stack direction={{ xs: 'column', md: 'row' }} spacing={2} className="filter-bar" alignItems="center">
         <TextField label="Disponible à partir de" size="small" type="datetime-local"
                    value={startAt} onChange={e => setStartAt(e.target.value)}
                    slotProps={{ inputLabel: { shrink: true } }} />
@@ -68,7 +74,7 @@ export default function RoomsPage() {
       {error && <Alert severity="error">{error}</Alert>}
       {!loading && !error && rooms.length === 0 && <Alert severity="info">Aucune salle ne correspond.</Alert>}
       {rooms.length > 0 && (
-        <Table size="small">
+        <Table size="small" className="data-table">
           <TableHead><TableRow><TableCell>Salle</TableCell><TableCell>Capacité</TableCell><TableCell>Lieu</TableCell></TableRow></TableHead>
           <TableBody>{rooms.map(r => (
             <TableRow key={r.id}><TableCell>{r.name}</TableCell><TableCell>{r.capacity}</TableCell><TableCell>{r.location}</TableCell></TableRow>

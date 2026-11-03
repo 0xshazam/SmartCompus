@@ -12,6 +12,8 @@ public interface ReservationRepository extends JpaRepository<Reservation, Long> 
 
     List<Reservation> findByOwner_IdOrderByStartAtAsc(Long ownerId);
 
+    long countByOwner_Id(Long ownerId);
+
     long countByRoom_IdAndStatus(Long roomId, ReservationStatus status);
 
     @Query("""

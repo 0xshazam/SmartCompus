@@ -129,9 +129,15 @@ export default function ReservationsPage() {
   }
 
   return (
-    <section>
-      <h2>Mes réservations</h2>
-      <form onSubmit={handleSubmit}>
+    <section className="page-section">
+      <div className="page-heading">
+        <div>
+          <span className="section-eyebrow">Planning personnel</span>
+          <h2>Mes réservations</h2>
+          <p>Réservez une salle et suivez vos demandes depuis le même espace.</p>
+        </div>
+      </div>
+      <form onSubmit={handleSubmit} className="reservation-form">
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
           <FormControl size="small" sx={{ minWidth: 200 }}>
             <InputLabel id="reservation-room-label">Salle</InputLabel>
@@ -175,7 +181,7 @@ export default function ReservationsPage() {
         <Alert severity="info" sx={{ mt: 2 }}>Vous n'avez aucune réservation.</Alert>
       )}
       {reservations.length > 0 && (
-        <Table size="small" sx={{ mt: 2 }}>
+        <Table size="small" sx={{ mt: 2 }} className="data-table">
           <TableHead>
             <TableRow>
               <TableCell>Salle</TableCell>
