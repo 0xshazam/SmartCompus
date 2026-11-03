@@ -34,6 +34,25 @@ services:
     networks:
       - smartcompus-network
 
+  ngrok:
+    image: ngrok/ngrok:3.39.13-alpine
+    container_name: smartcompus-ngrok
+    restart: unless-stopped
+    command:
+      - http
+      - http://jenkins:8080
+      - --traffic-policy-file=/etc/ngrok/webhook-only.yml
+      - --log=stdout
+      - --log-format=json
+    environment:
+      NGROK_AUTHTOKEN: ${NGROK_AUTHTOKEN:?Set NGROK_AUTHTOKEN in .env}
+    depends_on:
+      - jenkins
+    volumes:
+      - ./infra/ngrok/webhook-only.yml:/etc/ngrok/webhook-only.yml:ro
+    networks:
+      - smartcompus-network
+
 volumes:
   mysql-data:
   jenkins-data:
