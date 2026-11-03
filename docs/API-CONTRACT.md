@@ -25,6 +25,7 @@ Toutes ces routes nécessitent un utilisateur authentifié.
 | POST | `/api/reservations` | Création avec `{ "roomId": 1, "startAt": "...", "endAt": "..." }` ; réponse 201 avec la réservation. |
 | GET | `/api/reservations/mine` | Réservations de l'utilisateur connecté. |
 | POST | `/api/reservations/{id}/cancel` | Annulation par le propriétaire ; réponse 200 avec le statut CANCELLED. |
+| GET | `/api/dashboard` | Résumé en lecture seule : salles actives et réservations personnelles ; pour un administrateur, comptes étudiants et professeurs. |
 
 ## Règles communes
 

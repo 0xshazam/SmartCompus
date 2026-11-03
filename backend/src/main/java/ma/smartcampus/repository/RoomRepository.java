@@ -11,6 +11,8 @@ import org.springframework.data.repository.query.Param;
 
 public interface RoomRepository extends JpaRepository<Room, Long> {
 
+    long countByActiveTrue();
+
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select room from Room room where room.id = :id")
     Optional<Room> findByIdForUpdate(@Param("id") Long id);
