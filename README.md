@@ -2,7 +2,7 @@
 
 Étude de cas du module **Écosystème DevOps — ENSA Khouribga** : une application de campus construite progressivement et suivie dans Jira, de Git/GitHub à Jenkins et Docker.
 
-Fonctionnalités présentes : connexion/déconnexion, catalogue des salles avec recherche et disponibilité par créneau, création de réservations, consultation et annulation de ses réservations.
+Fonctionnalités présentes : connexion/déconnexion, catalogue des salles avec recherche et disponibilité par créneau, création de réservations, consultation et annulation de ses réservations, tableau de bord avec compteurs adaptés au rôle.
 
 Équipe : **Yasser Moudrik, Aymen Hajry et Amine Moufakkir**.
 Les tâches et leur avancement sont suivis dans [Jira](https://aymanehajry4.atlassian.net/jira/software/projects/SC/boards/3/backlog).
@@ -11,7 +11,7 @@ Les tâches et leur avancement sont suivis dans [Jira](https://aymanehajry4.atla
 
 | Objectif | Démarrage | Accès |
 | --- | --- | --- |
-| Développer et modifier le code | MySQL et Jenkins dans Docker ; Spring Boot et Vite sur la machine | Application : `http://localhost:3000`, API : `http://localhost:8081` |
+| Développer et modifier le code | MySQL, Jenkins et tunnel ngrok dans Docker ; Spring Boot et Vite sur la machine | Application : `http://localhost:3000`, API : `http://localhost:8081` |
 | Tester la version livrée | Images frontend/backend publiées sur Docker Hub, avec leur propre MySQL | Application : `http://localhost:3001` |
 
 `docker-compose.yml` contient l’infrastructure de développement. `docker-compose.delivery.yml` contient l’application livrée. Les deux ont des réseaux et volumes distincts ; ils peuvent fonctionner en parallèle.
@@ -20,8 +20,9 @@ Les tâches et leur avancement sont suivis dans [Jira](https://aymanehajry4.atla
 backend/                    API Spring Boot, tests, Maven et Dockerfile du JAR
 frontend/                   Interface React/Vite et Dockerfile Nginx de dist/
 infra/jenkins/              Image Jenkins avec Docker CLI et Buildx
+infra/ngrok/                Accès public limité au webhook GitHub
 Jenkinsfile                 Tests, artefacts, construction et publication des images
-docker-compose.yml          MySQL + Jenkins pour développer
+docker-compose.yml          MySQL + Jenkins + ngrok pour développer et recevoir les webhooks
 docker-compose.delivery.yml Frontend + API + MySQL pour tester la livraison
 docs/                       Contrat API et notes techniques
 ```
@@ -53,6 +54,8 @@ $rng.GetBytes($secretBytes)
 $rng.Dispose()
 ```
 
+Ajouter aussi votre **propre token ngrok** dans `NGROK_AUTHTOKEN`. Créer un compte gratuit sur [ngrok](https://dashboard.ngrok.com), copier le token depuis le tableau de bord et le coller directement dans le `.env` local. Chaque membre utilise son compte et conserve son token privé ; ne pas le mettre dans un commit, une capture ou un message. Le domaine HTTPS attribué au compte reste identique après redémarrage du tunnel.
+
 Conserver la syntaxe `CLE=valeur`, sans espaces autour de `=` ni guillemets. `.env` et `frontend/.env.local` restent locaux et sont ignorés par Git.
 
 ### Lancer les services
@@ -64,7 +67,7 @@ docker compose up -d
 docker compose ps
 ```
 
-Cette commande démarre **MySQL et Jenkins**. Le backend et le frontend se lancent séparément pour travailler directement sur le code.
+Cette commande unique démarre **MySQL, Jenkins et ngrok**, sans profil Compose ni commande ngrok séparée. Le tunnel rejoint Jenkins via `http://jenkins:8080` sur le réseau Docker. Le backend et le frontend se lancent séparément pour travailler directement sur le code.
 
 Dans un terminal pour le backend :
 
@@ -91,6 +94,7 @@ Ouvrir **http://localhost:3000**. Vite garde le port 3000 ; `frontend/.env.local
 | Backend Spring Boot | `http://localhost:8081/api/...` |
 | MySQL | `localhost:3307`, base/utilisateur `smartcampus`, mot de passe `DB_PASSWORD` |
 | Jenkins | `http://localhost:8080` |
+| Webhook GitHub via ngrok | `https://<votre-domaine-ngrok>/github-webhook/` (POST uniquement) |
 
 ### Comptes de démonstration
 
@@ -134,11 +138,30 @@ Le dépôt Docker Hub **[hajry/smartcampus](https://hub.docker.com/r/hajry/smart
 - Dans **Manage Jenkins → Tools**, créer l’installation NodeJS nommée exactement `NodeJS 22.16.0`, version `22.16.0`. Le wrapper fournit Maven 3.9.9 ; Jenkins utilise le JDK 21 pour compiler la cible Java 17.
 - Créer un job **Pipeline → Pipeline script from SCM**, Git, URL `git@github.com:0xshazam/SmartCompus.git`, branche `*/main`, Script Path `Jenkinsfile`. Ajouter le credential SSH donnant accès au dépôt GitHub privé.
 - Pour publier, ajouter un credential **Username with password**, ID **`dockerhub-aymen`** : compte Docker Hub autorisé à écrire dans `hajry/smartcampus` et token Docker Hub avec droit d’écriture. Le token reste dans Jenkins. Ce credential est distinct de la clé SSH GitHub ; chaque installation Jenkins doit le configurer.
-- Lancer avec **Build Now**. Pour déclencher sur les changements, activer **Poll SCM** avec `* * * * *` (vérification chaque minute). Pour vérifier une contribution, sélectionner temporairement sa branche dans le job.
+- Le `Jenkinsfile` déclare `triggers { githubPush() }`. Activer **GitHub hook trigger for GITScm polling** dans le job pour le premier branchement ; un lancement **Build Now** initialise aussi les propriétés du Jenkinsfile. Après validation du webhook, décocher **Poll SCM** et retirer son ancien calendrier.
 
-Jenkins archive aussi les résultats JUnit et, après publication réussie, `images.env`, `docker-compose.delivery.yml` et `.env.delivery.example`. Aucun test frontend n’est encore défini ; sa compilation est vérifiée. Le polling d’un job sur `main` ne bloque pas automatiquement les fusions GitHub.
+Jenkins archive aussi les résultats JUnit et, après publication réussie, `images.env`, `docker-compose.delivery.yml` et `.env.delivery.example`. Aucun test frontend n’est encore défini ; sa compilation est vérifiée. Ce job suit `main` : il vérifie le résultat après fusion et ne constitue pas une protection GitHub avant fusion.
 
 `infra/jenkins/Dockerfile` ajoute Docker CLI et Buildx. Le socket Docker Desktop monté dans Jenkins permet aux jobs de contrôler ce moteur : utiliser uniquement le code de confiance du groupe. Jenkins garde son utilisateur non-root. Après une modification de cette image : `docker compose up -d --build jenkins`. Sur Linux, régler `DOCKER_GID` dans `.env` si le groupe du socket diffère de 0.
+
+### Relier GitHub au Jenkins de l’équipe
+
+ngrok fournit un point d’entrée HTTPS vers le Jenkins local. `infra/ngrok/webhook-only.yml` laisse passer uniquement `POST /github-webhook/` ; le tableau de bord et les autres routes Jenkins restent accessibles localement sur `http://localhost:8080`.
+
+Configuration initiale par le responsable du Jenkins utilisé pour la CI :
+
+1. Lancer `docker compose up -d`. Retrouver le domaine stable dans le tableau de bord ngrok ou dans `docker compose logs --tail=30 ngrok` ; la destination interne reste `jenkins:8080`.
+2. Choisir un secret webhook aléatoire, le conserver dans `GITHUB_WEBHOOK_SECRET` du `.env` local et l’enregistrer dans Jenkins comme credential **Secret text**, ID `github-webhook-secret`. Dans **Manage Jenkins → System → GitHub → Advanced**, sélectionner ce credential dans la configuration du secret du hook. Ce secret signe les notifications ; il est distinct du token ngrok et des accès SSH/Docker Hub.
+3. Dans le dépôt GitHub → **Settings → Webhooks → Add webhook**, saisir `https://<domaine-du-Jenkins-de-l’équipe>/github-webhook/`, contenu **application/json**, le même secret, **Just the push event**, vérification SSL activée et **Active**.
+4. Dans le job Jenkins, conserver le dépôt SmartCompus et la branche `*/main`. Activer le déclencheur GitHub. Vérifier le `ping` dans les livraisons GitHub, puis faire une petite PR et la fusionner pour constater un build automatique du commit de `main`. Quand ce test réussit, désactiver l’ancien **Poll SCM**.
+
+GitHub notifie les pushes du dépôt ; Jenkins vérifie si la branche configurée a changé. Un push sur une branche de travail seule ne doit pas lancer ce job sur `main` ; fusionner une PR ou pousser directement sur `main` le déclenche. La notification ne transporte pas les sources : le stage **Checkout** les récupère ensuite.
+
+**Un seul Jenkins reçoit les événements du dépôt pour l’équipe.** Chacun peut lancer la même infrastructure avec son propre token/domaine ; cela ne modifie pas automatiquement le webhook partagé. Pour transférer la CI vers la machine d’un autre membre, configurer son Jenkins et mettre à jour l’URL et le secret du webhook GitHub avec lui.
+
+Après cette configuration, le démarrage quotidien reste `docker compose up -d`. Arrêter Docker ou le tunnel rend le webhook indisponible : les événements manqués ne sont pas rejoués automatiquement ; utiliser **Redeliver** dans GitHub ou **Build Now** après redémarrage. Ne pas démarrer simultanément deux tunnels avec le même domaine de compte.
+
+Références : [ngrok Docker](https://ngrok.com/download/docker), [domaines ngrok](https://ngrok.com/docs/gateway/domains), [plugin GitHub Jenkins](https://plugins.jenkins.io/github).
 
 ## 3. Tester les images livrées sans compiler
 
@@ -176,7 +199,7 @@ Le projet `smartcompus-delivery` utilise son propre volume `delivery-mysql-data`
 
 ## 4. Contribuer et vérifier
 
-Partir du dépôt partagé à jour et créer une branche liée à un ticket Jira (`feature/SC-xx-description`). Adapter les éléments utiles du ZIP de référence dans ce clone, tester, pousser la branche et ouvrir une PR. Après validation du dernier commit par le pipeline et résolution des éventuels conflits, l’auteur peut fusionner sa PR, puis mettre Jira à jour. Le ZIP sert de référence ; les contributions passent par le dépôt partagé.
+Partir du dépôt partagé à jour et créer une branche liée à un ticket Jira (`feature/SC-xx-description`). Adapter les éléments utiles du ZIP de référence dans ce clone, tester, pousser la branche et ouvrir une PR. Après vérification locale et résolution des éventuels conflits, l’auteur peut fusionner sa PR. GitHub notifie alors le Jenkins de l’équipe, qui teste et construit le nouveau `main` ; consulter son résultat avant de mettre Jira à jour. Une PR doit être validée séparément si l’on veut un contrôle CI avant fusion. Le ZIP sert de référence ; les contributions passent par le dépôt partagé.
 
 Vérification backend, depuis `backend/` :
 

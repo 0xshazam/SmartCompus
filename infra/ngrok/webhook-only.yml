@@ -1,0 +1,9 @@
+# Expose only GitHub webhook POSTs; keep the Jenkins UI on localhost.
+on_http_request:
+  - expressions:
+      - "req.url.path != '/github-webhook/' || req.method != 'POST'"
+    actions:
+      - type: custom-response
+        config:
+          status_code: 404
+          body: Not found

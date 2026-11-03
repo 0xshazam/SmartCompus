@@ -5,6 +5,8 @@ pipeline {
         skipDefaultCheckout(true)
         disableConcurrentBuilds()
     }
+    // GitHub push webhook; the job follows main.
+    triggers { githubPush() }
     parameters {
         booleanParam(name: 'PUBLISH_IMAGES', defaultValue: true,
                      description: 'Publier les images sur Docker Hub apres succes (main uniquement).')
