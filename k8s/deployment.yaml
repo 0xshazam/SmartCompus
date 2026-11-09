@@ -28,7 +28,7 @@ spec:
             - until mysqladmin ping -h mysql --silent; do echo 'Waiting for MySQL'; sleep 2; done
       containers:
         - name: smartcampus
-          image: docker.io/hajry/smartcampus:backend-main
+          image: docker.io/dgexter/smartcampus:backend-sha-9ecceb067ad4
           imagePullPolicy: Always
           ports:
             - name: http

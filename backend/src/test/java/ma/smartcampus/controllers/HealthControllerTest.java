@@ -29,6 +29,8 @@ class HealthControllerTest {
     void health_withoutAuthentication_returnsUp() throws Exception {
         mockMvc.perform(get("/health"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("UP"));
+                .andExpect(jsonPath("$.status").value("UP"))
+                .andExpect(jsonPath("$.service").value("smartcampus"))
+                .andExpect(jsonPath("$.release").value("v2"));
     }
 }
