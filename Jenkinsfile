@@ -13,7 +13,7 @@ pipeline {
     }
     environment {
         // Deux images dans un même dépôt Docker Hub, distinguées par leurs tags.
-        IMAGE_REPO = 'docker.io/hajry/smartcampus'
+        IMAGE_REPO = 'docker.io/dgexter/smartcampus'
     }
     stages {
         stage('Checkout') {
