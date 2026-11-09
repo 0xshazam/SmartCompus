@@ -7,14 +7,15 @@ Fonctionnalités présentes : connexion/déconnexion, catalogue des salles avec 
 Équipe : **Yasser Moudrik, Aymen Hajry et Amine Moufakkir**.
 Les tâches et leur avancement sont suivis dans [Jira](https://aymanehajry4.atlassian.net/jira/software/projects/SC/boards/3/backlog).
 
-## Comprendre les deux modes
+## Choisir un mode d'exécution
 
-| Objectif | Démarrage | Accès |
+| Objectif | Ce qui est exécuté | Accès principal |
 | --- | --- | --- |
-| Développer et modifier le code | MySQL, Jenkins et tunnel ngrok dans Docker ; Spring Boot et Vite sur la machine | Application : `http://localhost:3000`, API : `http://localhost:8081` |
-| Tester la version livrée | Images frontend/backend publiées sur Docker Hub, avec leur propre MySQL | Application : `http://localhost:3001` |
+| Développer depuis les sources | MySQL dans Docker, Spring Boot et Vite sur la machine | Frontend : `http://localhost:3000`, API : `http://localhost:8081` |
+| Tester les images du registre | MySQL, backend et frontend entièrement dans Docker Compose | Application : `http://localhost:3001` |
+| Refaire le TP Kubernetes | MySQL et trois répliques du backend dans Minikube, sans frontend | API via port-forward : `http://localhost:8080` |
 
-`docker-compose.yml` contient l’infrastructure de développement. `docker-compose.delivery.yml` contient l’application livrée. Les deux ont des réseaux et volumes distincts ; ils peuvent fonctionner en parallèle.
+Les trois modes utilisent des données distinctes. `docker-compose.yml` fournit l'infrastructure de développement, `docker-compose.delivery.yml` exécute les images déjà publiées, et `k8s/` contient les manifestes du déploiement Kubernetes backend-only.
 
 ```text
 backend/                    API Spring Boot, tests, Maven et Dockerfile du JAR
@@ -27,13 +28,24 @@ docker-compose.delivery.yml Frontend + API + MySQL pour tester la livraison
 docs/                       Contrat API et notes techniques
 ```
 
-## 1. Développer localement
+## 1. Exécuter le projet localement depuis les sources
 
 ### Prérequis et configuration
 
-Docker Desktop en mode conteneurs Linux avec Compose v2, **JDK 17 ou compatible** (cible Java 17), **Node.js 22** et npm. Maven est fourni par le wrapper. Dans IntelliJ, ouvrir la racine et importer `backend/pom.xml` comme projet Maven.
+Prérequis : Docker avec Compose v2, **JDK 17 ou compatible** (cible Java 17), **Node.js 22** et npm. Maven est fourni par le wrapper. Dans IntelliJ, ouvrir la racine et importer `backend/pom.xml` comme projet Maven.
 
-Pour une première installation, ouvrir PowerShell dans le dossier où placer le projet :
+Cloner le dépôt, puis créer les fichiers de configuration locaux.
+
+Linux/macOS :
+
+```bash
+git clone git@github.com:0xshazam/SmartCompus.git
+cd SmartCompus
+cp .env.example .env
+cp frontend/.env.example frontend/.env.local
+```
+
+Windows PowerShell :
 
 ```powershell
 git clone git@github.com:0xshazam/SmartCompus.git
@@ -42,9 +54,17 @@ Copy-Item .env.example .env
 Copy-Item frontend/.env.example frontend/.env.local
 ```
 
-Si le dépôt est déjà cloné, partir de son dossier. Ne pas écraser des fichiers de configuration existants.
+Si le dépôt est déjà cloné, partir de sa racine et ne pas écraser les fichiers `.env` existants.
 
-Dans `.env`, remplacer les valeurs `replace-with-...` de `MYSQL_ROOT_PASSWORD`, `DB_PASSWORD` et `JWT_SECRET`. Utiliser des secrets différents ; le secret JWT doit contenir au moins 64 caractères ASCII. Pour générer une valeur, répéter si nécessaire :
+Dans `.env`, remplacer les valeurs `replace-with-...` de `MYSQL_ROOT_PASSWORD`, `DB_PASSWORD` et `JWT_SECRET`. Utiliser des secrets différents ; le secret JWT doit contenir au moins 64 caractères ASCII.
+
+Génération d'un secret sous Linux/macOS :
+
+```bash
+openssl rand -base64 48
+```
+
+Génération sous PowerShell :
 
 ```powershell
 $secretBytes = New-Object byte[] 48
@@ -54,49 +74,65 @@ $rng.GetBytes($secretBytes)
 $rng.Dispose()
 ```
 
-Ajouter aussi votre **propre token ngrok** dans `NGROK_AUTHTOKEN`. Créer un compte gratuit sur [ngrok](https://dashboard.ngrok.com), copier le token depuis le tableau de bord et le coller directement dans le `.env` local. Chaque membre utilise son compte et conserve son token privé ; ne pas le mettre dans un commit, une capture ou un message. Le domaine HTTPS attribué au compte reste identique après redémarrage du tunnel.
+`NGROK_AUTHTOKEN` n'est nécessaire que pour démarrer ngrok et Jenkins avec la pile DevOps complète. Pour le développement applicatif simple, conserver la valeur factice et démarrer uniquement MySQL.
 
 Conserver la syntaxe `CLE=valeur`, sans espaces autour de `=` ni guillemets. `.env` et `frontend/.env.local` restent locaux et sont ignorés par Git.
 
-### Lancer les services
+### 1.1 Démarrer MySQL
 
-Depuis la racine :
+Depuis la racine du dépôt :
 
-```powershell
-docker compose up -d
-docker compose ps
+```bash
+docker compose up -d mysql
+docker compose ps mysql
 ```
 
-Cette commande unique démarre **MySQL, Jenkins et ngrok**, sans profil Compose ni commande ngrok séparée. Le tunnel rejoint Jenkins via `http://jenkins:8080` sur le réseau Docker. Le backend et le frontend se lancent séparément pour travailler directement sur le code.
+Attendre que MySQL soit `healthy`. Il est accessible sur `localhost:3307`, tandis que le backend local utilise les variables de `.env`.
 
-Dans un terminal pour le backend :
+### 1.2 Démarrer le backend
+
+Linux/macOS :
+
+```bash
+cd backend
+sh ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
+```
+
+Windows PowerShell :
 
 ```powershell
 cd backend
 .\mvnw.cmd spring-boot:run "-Dspring-boot.run.profiles=dev"
 ```
 
-Ou lancer `ma.smartcampus.SmartCampusApplication` dans IntelliJ avec le profil `dev` et le dossier de travail `backend/`. Maven installé peut remplacer le wrapper.
+Il est aussi possible de lancer `ma.smartcampus.SmartCampusApplication` dans IntelliJ avec le profil `dev` et le dossier de travail `backend/`.
 
-Dans un autre terminal pour le frontend :
+Vérifier le backend dans un autre terminal :
 
-```powershell
+```bash
+curl -i http://localhost:8081/health
+```
+
+### 1.3 Démarrer le frontend
+
+Dans un troisième terminal, depuis la racine :
+
+```bash
 cd frontend
 npm ci
 npm run dev
 ```
 
-Ouvrir **http://localhost:3000**. Vite garde le port 3000 ; `frontend/.env.local` pointe vers l’API sur 8081.
+Ouvrir **http://localhost:3000**. `frontend/.env.local` configure l'API sur `http://localhost:8081`.
 
 | Service de développement | Adresse sur la machine |
 | --- | --- |
 | Frontend Vite | `http://localhost:3000` |
 | Backend Spring Boot | `http://localhost:8081/api/...` |
 | MySQL | `localhost:3307`, base/utilisateur `smartcampus`, mot de passe `DB_PASSWORD` |
-| Jenkins | `http://localhost:8080` |
-| Webhook GitHub via ngrok | `https://<votre-domaine-ngrok>/github-webhook/` (POST uniquement) |
+| Endpoint de santé | `http://localhost:8081/health` |
 
-### Comptes de démonstration
+### 1.4 Comptes de démonstration
 
 Le profil `dev` initialise les tables, les rôles, les comptes et les salles de démonstration. Attendre `Development seed ready` avant de se connecter.
 
@@ -108,7 +144,24 @@ Le profil `dev` initialise les tables, les rôles, les comptes et les salles de 
 
 `DEV_SEED_PASSWORD` fixe le mot de passe initial (4 caractères minimum, 72 octets UTF-8 maximum). Les comptes existants sont conservés : changer cette variable ne réinitialise pas leur mot de passe. Les mots de passe sont hachés avec BCrypt. `DEV_SEED_ENABLED=false` désactive cette initialisation ; elle est limitée au profil `dev`.
 
-Pour arrêter : `Ctrl+C` dans les terminaux applicatifs, puis `docker compose stop` à la racine. `docker compose up -d` relance l’infrastructure. Les volumes `mysql-data` et `jenkins-data` conservent la base et la configuration Jenkins. `docker compose down` les conserve aussi ; **ajouter `-v` les efface**. Les variables MySQL initialisent un volume vide : les modifier ne change pas les mots de passe d’une base existante.
+Pour arrêter : utiliser `Ctrl+C` dans les terminaux Spring Boot et Vite, puis exécuter depuis la racine :
+
+```bash
+docker compose stop mysql
+```
+
+Le volume `mysql-data` conserve la base. `docker compose down` conserve également les volumes ; **ajouter `-v` efface les données**. Les variables MySQL n'initialisent qu'un volume vide : modifier les mots de passe dans `.env` ne change pas les identifiants d'une base déjà créée.
+
+### 1.5 Démarrer aussi Jenkins et ngrok
+
+Cette partie est facultative pour développer l'application. Remplacer d'abord `NGROK_AUTHTOKEN` dans `.env`, puis lancer :
+
+```bash
+docker compose up -d
+docker compose ps
+```
+
+Jenkins est disponible sur `http://localhost:8080`. Le tunnel ngrok transmet uniquement les webhooks GitHub autorisés vers Jenkins.
 
 ## 2. Comprendre et configurer la CI Jenkins
 
@@ -125,19 +178,19 @@ Checkout → Test → Build → Archive artifacts → Build images → Publish i
 - **Build images** : les Dockerfiles copient ces mêmes artefacts dans les images Java et Nginx, sans les recompiler.
 - **Publish images** : sur `main`, si `PUBLISH_IMAGES` est activé, envoyer les images sur Docker Hub. Les branches de contribution construisent les images sans les publier.
 
-Le dépôt Docker Hub **[hajry/smartcampus](https://hub.docker.com/r/hajry/smartcampus)** est public pour les tests du groupe. Il contient deux familles de tags :
+Le dépôt Docker Hub **[dgexter/smartcampus](https://hub.docker.com/r/dgexter/smartcampus)** contient les images actuellement utilisées par les modes livraison et Kubernetes. Il contient deux familles de tags :
 
 | Image | Dernière livraison | Livraison d’un commit précis |
 | --- | --- | --- |
-| Backend | `hajry/smartcampus:backend-main` | `hajry/smartcampus:backend-sha-<12 caractères>` |
-| Frontend | `hajry/smartcampus:frontend-main` | `hajry/smartcampus:frontend-sha-<12 caractères>` |
+| Backend | `dgexter/smartcampus:backend-main` | `dgexter/smartcampus:backend-sha-<12 caractères>` |
+| Frontend | `dgexter/smartcampus:frontend-main` | `dgexter/smartcampus:frontend-sha-<12 caractères>` |
 
 ### Configuration d’un Jenkins local
 
 - Au premier démarrage, terminer l’assistant sur `http://localhost:8080` et installer les plugins Pipeline, Git et **NodeJS**.
 - Dans **Manage Jenkins → Tools**, créer l’installation NodeJS nommée exactement `NodeJS 22.16.0`, version `22.16.0`. Le wrapper fournit Maven 3.9.9 ; Jenkins utilise le JDK 21 pour compiler la cible Java 17.
 - Créer un job **Pipeline → Pipeline script from SCM**, Git, URL `git@github.com:0xshazam/SmartCompus.git`, branche `*/main`, Script Path `Jenkinsfile`. Ajouter le credential SSH donnant accès au dépôt GitHub privé.
-- Pour publier, ajouter un credential **Username with password**, ID **`dockerhub-aymen`** : compte Docker Hub autorisé à écrire dans `hajry/smartcampus` et token Docker Hub avec droit d’écriture. Le token reste dans Jenkins. Ce credential est distinct de la clé SSH GitHub ; chaque installation Jenkins doit le configurer.
+- Pour publier, ajouter un credential **Username with password**, ID **`dockerhub-aymen`** : compte Docker Hub autorisé à écrire dans `dgexter/smartcampus` et token Docker Hub avec droit d’écriture. Le nom historique de l'ID est conservé car il est référencé par le `Jenkinsfile`. Le token reste dans Jenkins. Ce credential est distinct de la clé SSH GitHub.
 - Le `Jenkinsfile` déclare `triggers { githubPush() }`. Activer **GitHub hook trigger for GITScm polling** dans le job pour le premier branchement ; un lancement **Build Now** initialise aussi les propriétés du Jenkinsfile. Après validation du webhook, décocher **Poll SCM** et retirer son ancien calendrier.
 
 Jenkins archive aussi les résultats JUnit et, après publication réussie, `images.env`, `docker-compose.delivery.yml` et `.env.delivery.example`. Aucun test frontend n’est encore défini ; sa compilation est vérifiée. Ce job suit `main` : il vérifie le résultat après fusion et ne constitue pas une protection GitHub avant fusion.
@@ -163,45 +216,305 @@ Après cette configuration, le démarrage quotidien reste `docker compose up -d`
 
 Références : [ngrok Docker](https://ngrok.com/download/docker), [domaines ngrok](https://ngrok.com/docs/gateway/domains), [plugin GitHub Jenkins](https://plugins.jenkins.io/github).
 
-## 3. Tester les images livrées sans compiler
+## 3. Exécuter les images publiées dans le registre
 
-Prérequis : Docker Desktop et les fichiers `docker-compose.delivery.yml` / `.env.delivery.example`, disponibles dans le dépôt ou les artefacts Jenkins. Aucun JDK, Maven ou Node.js n’est nécessaire. **La lecture des images publiques ne nécessite pas de connexion Docker Hub.**
+Ce mode ne compile rien localement. Il télécharge le frontend et le backend depuis Docker Hub, puis démarre ces deux images avec une base MySQL dédiée. Seuls Docker et Compose v2 sont nécessaires ; JDK, Maven et Node.js ne le sont pas.
 
-Depuis le dossier contenant ces deux fichiers :
+Les images publiques peuvent être inspectées ou téléchargées directement :
+
+```bash
+docker pull docker.io/dgexter/smartcampus:backend-main
+docker pull docker.io/dgexter/smartcampus:frontend-main
+```
+
+Pour exécuter l'application complète, utiliser plutôt le fichier Compose fourni.
+
+### 3.1 Préparer la configuration
+
+Linux/macOS :
+
+```bash
+cp .env.delivery.example .env.delivery
+```
+
+Windows PowerShell :
 
 ```powershell
 Copy-Item .env.delivery.example .env.delivery
-# Remplacer MYSQL_ROOT_PASSWORD, DB_PASSWORD et JWT_SECRET dans .env.delivery.
+```
+
+Ne pas écraser un `.env.delivery` déjà configuré. Remplacer dans ce fichier :
+
+- `MYSQL_ROOT_PASSWORD` ;
+- `DB_PASSWORD` ;
+- `JWT_SECRET`, avec au moins 64 caractères ASCII.
+
+Les autres variables contrôlent la livraison :
+
+| Variable | Rôle |
+| --- | --- |
+| `IMAGE_REPO` | Dépôt commun aux tags backend et frontend ; défaut : `docker.io/dgexter/smartcampus` |
+| `IMAGE_TAG=main` | Utilise `backend-main` et `frontend-main` |
+| `IMAGE_TAG=sha-<12 caractères>` | Fige les deux images sur le même commit Jenkins |
+| `DELIVERY_PORT=3001` | Port local du frontend |
+| `DEV_SEED_PASSWORD=1234` | Mot de passe initial des comptes de démonstration |
+
+Pour reproduire exactement le build Jenkins no 7, utiliser :
+
+```text
+IMAGE_REPO=docker.io/dgexter/smartcampus
+IMAGE_TAG=sha-e565095fe0cc
+```
+
+### 3.2 Télécharger et démarrer
+
+Depuis la racine :
+
+```bash
 docker compose --env-file .env.delivery -f docker-compose.delivery.yml pull
 docker compose --env-file .env.delivery -f docker-compose.delivery.yml up -d --wait
 docker compose --env-file .env.delivery -f docker-compose.delivery.yml ps
 ```
 
-Ne pas écraser un `.env.delivery` déjà configuré. `--wait` attend que les services soient démarrés et leurs contrôles de santé validés.
+`--wait` attend que MySQL, l'API et le frontend passent leurs contrôles de santé. Ouvrir ensuite :
 
-Ouvrir **http://localhost:3001** et utiliser les comptes de démonstration. Nginx sert le frontend et relaie `/api/` vers `api:8080`. L’API rejoint MySQL sur le réseau Compose ; ni l’API ni MySQL ne publient de port sur la machine. Le profil `dev` initialise les données de cette démonstration locale ; ce n’est pas une configuration de production.
+```text
+http://localhost:3001
+```
 
-Dans `.env.delivery` :
+Nginx sert le frontend et relaie `/api/` vers `api:8080`. L'API et MySQL restent uniquement sur le réseau Compose et ne publient pas leurs ports sur la machine.
 
-- `IMAGE_TAG=main` sélectionne `backend-main` et `frontend-main`. Relancer `pull`, puis `up -d --wait` pour récupérer une nouvelle livraison.
-- `IMAGE_TAG=sha-<12 caractères>` fixe les deux images au même commit. La valeur exacte est fournie dans `images.env`, archivé par Jenkins ; la reporter dans `.env.delivery`.
-- `DELIVERY_PORT=3001` règle le port web et l’origine CORS correspondante.
-- `DEV_SEED_PASSWORD=1234` fixe le mot de passe initial des comptes de cette base.
+Pour interroger directement la santé du backend depuis le réseau Compose :
 
-Logs et arrêt :
+```bash
+docker compose --env-file .env.delivery -f docker-compose.delivery.yml \
+  exec frontend wget -qO- http://api:8080/health
+```
 
-```powershell
+Le profil `dev` et `DEV_SEED_ENABLED=true` initialisent les comptes et salles de démonstration dans le volume propre à cette livraison.
+
+### 3.3 Logs, mise à jour et arrêt
+
+```bash
+# Suivre tous les logs
 docker compose --env-file .env.delivery -f docker-compose.delivery.yml logs -f
+
+# Récupérer une version plus récente après modification de IMAGE_TAG
+docker compose --env-file .env.delivery -f docker-compose.delivery.yml pull
+docker compose --env-file .env.delivery -f docker-compose.delivery.yml up -d --wait
+
+# Arrêter et supprimer les conteneurs/réseaux, mais conserver la base
 docker compose --env-file .env.delivery -f docker-compose.delivery.yml down
 ```
 
-Le projet `smartcompus-delivery` utilise son propre volume `delivery-mysql-data`, conservé à l’arrêt, sans toucher aux données de développement.
+Le projet Compose `smartcompus-delivery` utilise le volume `delivery-mysql-data`, indépendant des données de développement. Ajouter `-v` à `down` supprime définitivement ce volume.
 
-## 4. Contribuer et vérifier
+## 4. Exécuter uniquement le backend avec Kubernetes
+
+Ce mode reproduit le TP : MySQL et trois répliques du backend sont déployés dans Minikube. Le frontend n'est pas déployé. Le Service du backend est interne au cluster et l'accès local utilise `kubectl port-forward`.
+
+### 4.1 Prérequis
+
+- Docker en cours d'exécution ;
+- Minikube ;
+- `kubectl` ;
+- au moins 2 CPU et 4 Gio de mémoire disponibles pour Minikube ;
+- accès réseau au registre public `docker.io/dgexter/smartcampus`.
+
+Vérifier les outils :
+
+```bash
+docker version
+minikube version
+kubectl version --client
+```
+
+### 4.2 Préparer les Secrets Kubernetes
+
+Le vrai fichier de secrets est local et ignoré par Git.
+
+Linux/macOS :
+
+```bash
+cp k8s/secret.yaml.example k8s/secret.yaml
+```
+
+Windows PowerShell :
+
+```powershell
+Copy-Item k8s/secret.yaml.example k8s/secret.yaml
+```
+
+Éditer `k8s/secret.yaml` et remplacer toutes les valeurs `replace-with-...`. Ne jamais publier ce fichier ni afficher ses valeurs dans une capture. Le mot de passe `DB_PASSWORD` doit être identique pour le backend et l'utilisateur MySQL.
+
+### 4.3 Démarrer le cluster
+
+```bash
+minikube start --driver=docker --cpus=2 --memory=4096
+minikube status
+kubectl get nodes
+```
+
+Le nœud `minikube` doit être `Ready`. Un profil existant arrêté est repris par `minikube start` avec ses ressources et volumes.
+
+### 4.4 Déployer le namespace, la configuration et MySQL
+
+Appliquer les manifestes dans cet ordre :
+
+```bash
+kubectl apply -f k8s/00-namespace.yaml
+kubectl apply -f k8s/configmap.yaml
+kubectl apply -f k8s/secret.yaml
+kubectl apply -f k8s/mysql.yaml
+```
+
+Attendre MySQL :
+
+```bash
+kubectl rollout status statefulset/mysql -n smartcampus --timeout=180s
+kubectl get pod mysql-0 -n smartcampus -o wide
+kubectl get pvc,service -n smartcampus -o wide
+```
+
+MySQL est géré par un StatefulSet d'une réplique. Son PVC `mysql-data-mysql-0` conserve `/var/lib/mysql` même si `mysql-0` est recréé.
+
+Lors de la première création du PVC, la base est vide. Le profil Spring `dev` crée ou met à jour le schéma, mais `DEV_SEED_ENABLED=false` désactive les comptes et données de démonstration. Cette désactivation évite que les trois répliques tentent d'insérer simultanément les mêmes données. Elle n'empêche ni le backend de démarrer ni de communiquer avec MySQL.
+
+### 4.5 Déployer les trois répliques du backend
+
+```bash
+kubectl apply -f k8s/deployment.yaml
+kubectl apply -f k8s/service.yaml
+kubectl rollout status deployment/smartcampus -n smartcampus --timeout=300s
+```
+
+Vérifier l'état :
+
+```bash
+kubectl get deployment,statefulset,pods,services,pvc -n smartcampus -o wide
+```
+
+Le résultat attendu est :
+
+- Deployment `smartcampus` à `3/3` ;
+- trois Pods backend `Running` et `1/1` ;
+- `mysql-0` `Running` et `1/1` ;
+- PVC MySQL `Bound` ;
+- Services `smartcampus` et `mysql` présents.
+
+Le manifeste est fixé sur l'image de référence du TP :
+
+```text
+docker.io/dgexter/smartcampus:backend-sha-9ecceb067ad4
+```
+
+L'image est publique ; aucun `imagePullSecret` n'est requis.
+
+### 4.6 Accéder au backend
+
+Garder cette commande ouverte dans un terminal :
+
+```bash
+kubectl port-forward service/smartcampus -n smartcampus 8080:80
+```
+
+Dans un deuxième terminal :
+
+```bash
+curl -i http://localhost:8080/health
+```
+
+Une réponse HTTP `200` avec `status: UP` confirme que le Service, les endpoints et les sondes fonctionnent. Le port-forward s'arrête avec `Ctrl+C`.
+
+Comme le frontend et le jeu de données de démonstration ne sont pas déployés dans ce mode, ce test porte sur l'API backend et son endpoint de santé, pas sur un parcours de connexion graphique.
+
+### 4.7 Déployer la version v2 ou revenir en arrière
+
+La seconde image valide construite pendant le TP est :
+
+```text
+docker.io/dgexter/smartcampus:backend-sha-e565095fe0cc
+```
+
+Pour effectuer une mise à jour progressive :
+
+```bash
+kubectl set image deployment/smartcampus \
+  smartcampus=docker.io/dgexter/smartcampus:backend-sha-e565095fe0cc \
+  -n smartcampus
+kubectl rollout status deployment/smartcampus -n smartcampus --timeout=300s
+kubectl rollout history deployment/smartcampus -n smartcampus
+```
+
+La réponse `/health` de v2 contient `release: v2`. Pour restaurer la révision précédente :
+
+```bash
+kubectl rollout undo deployment/smartcampus -n smartcampus
+kubectl rollout status deployment/smartcampus -n smartcampus --timeout=300s
+```
+
+### 4.8 Diagnostic
+
+```bash
+# Vue globale
+kubectl get pods -n smartcampus -o wide
+
+# Événements et erreurs de sondes/d'image
+kubectl describe pod <nom-du-pod> -n smartcampus
+
+# Logs du backend
+kubectl logs <nom-du-pod-backend> -n smartcampus -c smartcampus --tail=200
+
+# Logs de l'init container qui attend MySQL
+kubectl logs <nom-du-pod-backend> -n smartcampus -c wait-for-mysql --tail=100
+
+# Événements récents du namespace
+kubectl get events -n smartcampus --sort-by=.metadata.creationTimestamp
+```
+
+Repères de diagnostic :
+
+| Symptôme | Première vérification |
+| --- | --- |
+| `ImagePullBackOff` | Tag de l'image, accès à Docker Hub et DNS depuis Minikube |
+| `CrashLoopBackOff` | Logs du conteneur applicatif |
+| Pod non `Ready` | `/health`, readiness probe et événements du Pod |
+| Init container bloqué | État de `mysql-0`, Service DNS `mysql` et logs `wait-for-mysql` |
+| Service inaccessible | Labels, sélecteur, EndpointSlice, ports et port-forward |
+
+### 4.9 Arrêter ou supprimer le cluster
+
+Pour arrêter Minikube tout en conservant le cluster, les workloads et le PVC :
+
+```bash
+minikube stop
+```
+
+Pour le reprendre plus tard :
+
+```bash
+minikube start
+```
+
+La commande suivante est destructive et ne doit être utilisée que si les données ne sont plus nécessaires :
+
+```bash
+minikube delete
+```
+
+## 5. Contribuer et vérifier
 
 Partir du dépôt partagé à jour et créer une branche liée à un ticket Jira (`feature/SC-xx-description`). Adapter les éléments utiles du ZIP de référence dans ce clone, tester, pousser la branche et ouvrir une PR. Après vérification locale et résolution des éventuels conflits, l’auteur peut fusionner sa PR. GitHub notifie alors le Jenkins de l’équipe, qui teste et construit le nouveau `main` ; consulter son résultat avant de mettre Jira à jour. Une PR doit être validée séparément si l’on veut un contrôle CI avant fusion. Le ZIP sert de référence ; les contributions passent par le dépôt partagé.
 
-Vérification backend, depuis `backend/` :
+Vérification backend, depuis `backend/`.
+
+Linux/macOS :
+
+```bash
+sh ./mvnw -B clean verify
+```
+
+Windows PowerShell :
 
 ```powershell
 .\mvnw.cmd -B clean verify

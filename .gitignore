@@ -21,3 +21,6 @@
 
 # Local Kubernetes secrets; commit only k8s/secret.yaml.example.
 k8s/secret.yaml
+
+# Local TP report assembled from private screenshots.
+TP05_SmartCampus_Kubernetes_Report.md
