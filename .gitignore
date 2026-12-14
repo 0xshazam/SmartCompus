@@ -24,3 +24,13 @@ k8s/secret.yaml
 
 # Local TP report assembled from private screenshots.
 TP05_SmartCampus_Kubernetes_Report.md
+
+# Terraform local state, input values and saved plans.
+**/.terraform/
+*.tfstate
+*.tfstate.*
+tfplan*
+*.tfplan
+*.tfvars
+*.tfvars.json
+crash.log
