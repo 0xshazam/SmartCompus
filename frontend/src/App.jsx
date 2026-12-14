@@ -16,11 +16,13 @@ import {
 } from '@mui/material';
 import {
   DashboardRounded,
+  FactCheckRounded,
   EventNoteRounded,
   LogoutRounded,
   MeetingRoomRounded,
   SchoolRounded,
 } from '@mui/icons-material';
+import ApprovalsPage from './pages/ApprovalsPage.jsx';
 import Login from './pages/Login.jsx';
 import DashboardPage from './pages/DashboardPage.jsx';
 import ReservationsPage from './pages/ReservationsPage.jsx';
@@ -37,8 +39,8 @@ const roleLabels = {
 
 function savedUser() {
   try {
-    const user = JSON.parse(localStorage.getItem('user') || 'null');
-    if (user && localStorage.getItem('token')) return user;
+    const user = JSON.parse(sessionStorage.getItem('user') || 'null');
+    if (user?.email && Object.hasOwn(roleLabels, user.role) && sessionStorage.getItem('token')) return user;
   } catch {
     // Invalid persisted data is handled like a logged-out session.
   }
@@ -72,6 +74,9 @@ function Workspace({ user, role, onLogout }) {
     { label: 'Salles', path: `${base}/rooms`, icon: <MeetingRoomRounded /> },
     { label: 'Réservations', path: `${base}/reservations`, icon: <EventNoteRounded /> },
   ];
+  if (role === 'admin') {
+    navigation.push({ label: 'Demandes', path: base + '/requests', icon: <FactCheckRounded /> });
+  }
 
   return (
     <Box className="workspace">
@@ -122,7 +127,9 @@ function Workspace({ user, role, onLogout }) {
         <Routes>
           <Route index element={<DashboardPage user={user} role={role} />} />
           <Route path="rooms" element={<RoomsPage />} />
-          <Route path="reservations" element={<ReservationsPage />} />
+          <Route path="reservations" element={<ReservationsPage role={role} />} />
+          {role === 'admin' && <Route path="requests" element={<ApprovalsPage />} />}
+          <Route path="*" element={<Navigate to={base} replace />} />
         </Routes>
       </Container>
     </Box>
@@ -134,7 +141,7 @@ export default function App() {
 
   function onLogin(value) {
     setUser(value);
-    localStorage.setItem('user', JSON.stringify(value));
+    sessionStorage.setItem('user', JSON.stringify(value));
   }
 
   function onLogout() {

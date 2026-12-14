@@ -1,8 +1,12 @@
 package ma.smartcampus.dto;
 
 
+import jakarta.validation.constraints.NotBlank;
+
 public class LoginRequest {
+    @NotBlank(message = "Adresse e-mail obligatoire")
     private String email;
+    @NotBlank(message = "Mot de passe obligatoire")
     private String password;
 
     // Getters et Setters

@@ -1,6 +1,6 @@
 # SmartCompus
 
-Projet du module **Écosystème DevOps** à l’ENSA Khouribga. Les étudiants et le personnel peuvent se connecter, chercher une salle par nom, capacité ou créneau, puis réserver et annuler leurs propres réservations. Un créneau occupé est refusé. Le tableau de bord affiche des compteurs adaptés au rôle.
+Projet du module **Écosystème DevOps** à l’ENSA Khouribga. Les étudiants et les professeurs recherchent une salle libre et envoient une demande de réservation. L’administration approuve ou refuse les demandes. Chacun peut consulter son historique et annuler ses réservations à venir.
 
 **Équipe** · Yasser Moudrik, Aymen Hajry et Amine Moufakkir · [Suivi Jira](https://aymanehajry4.atlassian.net/jira/software/projects/SC/boards/3/backlog)
 
@@ -28,7 +28,13 @@ Ouvrir [localhost:3001](http://localhost:3001) avec le nom `localhost` attendu p
 | Professeur | `professeur@smartcompus.com` | `1234` |
 | Administrateur | `admin@smartcompus.com` | `1234` |
 
-Pour vérifier le parcours, se connecter en tant qu’étudiant, chercher une salle libre, réserver un créneau, puis l’annuler. Vérifier que la salle est de nouveau disponible sur ce créneau.
+### Tester une demande de réservation
+
+Utiliser deux onglets ouverts séparément sur la même application. Chaque onglet conserve sa session. Pour tester une modification avant sa publication sur Docker Hub, utiliser le [mode développement](#développer-depuis-le-code).
+
+1. **Étudiant ou professeur** — Dans **Salles**, choisir un créneau futur en heure de Casablanca. Le nom et la capacité peuvent affiner la recherche. Cliquer sur **Réserver**, puis **Envoyer la demande**. La demande en attente bloque le créneau.
+2. **Administrateur** — Ouvrir **Demandes**, puis **Actualiser** si nécessaire. Approuver ou refuser la demande. Les réservations personnelles de l’administrateur sont confirmées directement.
+3. **Demandeur** — Dans **Réservations**, cliquer sur **Actualiser**. Une réservation confirmée ou en attente peut être annulée avant son début. Un refus ou une annulation libère la salle. Sans décision au début du créneau, la demande expire.
 
 Les images viennent du dépôt public [dgexter/smartcampus](https://hub.docker.com/r/dgexter/smartcampus). `IMAGE_TAG=main` sélectionne `backend-main` et `frontend-main`. Pour utiliser la paire d’images du build qui a fourni le backend Kubernetes v2, définir `IMAGE_TAG=sha-e565095fe0cc`. Après un changement de tag ou pour récupérer les images les plus récentes, ajouter `--pull always` à la commande de démarrage.
 
@@ -172,7 +178,7 @@ Les fichiers HCL et `.terraform.lock.hcl` sont versionnés. Git ignore les fichi
 
 ## Tester et contribuer
 
-Depuis `backend/`, exécuter `.\mvnw.cmd -B clean verify` sous PowerShell ou `sh ./mvnw -B clean verify` sous Linux/macOS. Depuis `frontend/`, exécuter `npm ci` puis `npm run build`.
+Depuis `backend/`, exécuter `.\mvnw.cmd -B clean verify` sous PowerShell ou `sh ./mvnw -B clean verify` sous Linux/macOS. Depuis `frontend/`, exécuter `npm ci`, `npm test` puis `npm run build`.
 
 Partir de `main` à jour, créer une branche `feature/SC-xx-description` et ouvrir une PR avec la clé Jira. Après la fusion, vérifier le résultat Jenkins et mettre le ticket à jour.
 

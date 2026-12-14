@@ -1,6 +1,6 @@
 import { API_BASE_URL } from '../api';
 import React, { useState } from "react"
-import { Link as RouterLink, useNavigate } from "react-router-dom"
+import { useNavigate } from "react-router-dom"
 import {
   Container,
   Box,
@@ -8,11 +8,9 @@ import {
   TextField,
   Button,
   Paper,
-  Link,
   InputAdornment,
   IconButton,
   Alert,
-  Snackbar,
 } from "@mui/material"
 import { Visibility, VisibilityOff, School, LockOpen, ArrowBack } from "@mui/icons-material"
 
@@ -21,7 +19,7 @@ const EnhancedLogin = ({ onLogin }) => {
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [error, setError] = useState("")
-  const [openSnackbar, setOpenSnackbar] = useState(false)
+  const [failures, setFailures] = useState(0)
   const [loading, setLoading] = useState(false)
   const navigate = useNavigate()
 
@@ -36,85 +34,40 @@ const EnhancedLogin = ({ onLogin }) => {
   const handleSubmit = async (e) => {
     e.preventDefault()
 
-    if (!email || !password) {
-      setError("Please enter both email and password")
-      setOpenSnackbar(true)
-      return
-    }
-
+    setError("")
     try {
       setLoading(true)
-      
       const response = await fetch(`${API_BASE_URL}/api/auth/login`, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          email,
-          password
-        })
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: email.trim(), password })
       })
-
+      if (response.status === 401) {
+        const attempts = failures + 1
+        setFailures(attempts)
+        setError(attempts >= 3
+          ? "Trois tentatives ou plus ont échoué. Vérifiez votre adresse et votre mot de passe ou contactez l’administration."
+          : "Adresse e-mail ou mot de passe incorrect.")
+        return
+      }
       if (!response.ok) {
-        throw new Error('Login failed')
+        setError(response.status === 403
+          ? "Accès refusé. Vérifiez que vous utilisez l’adresse localhost prévue pour cette application."
+          : "Connexion impossible. Vérifiez les champs et réessayez.")
+        return
       }
-
-      const data = await response.json()
-      
-      const userRole = determineUserRole(data.authorities)
-      
-      const userData = {
-        id: extractIdFromToken(data.token),
-        email: data.email,
-        name: data.email.split("@")[0],
-        role: userRole,
-        token: data.token,
-        avatar: `/placeholder.svg?height=100&width=100&text=${data.email.charAt(0).toUpperCase()}`,
-        authorities: data.authorities
-      }
-
-      localStorage.setItem('token', data.token)
-      localStorage.setItem('email', data.email)
-      
-      onLogin(userData)
-      navigate(`/${userRole}`)
-    } catch (error) {
-      setError("Authentication failed. Please check your credentials.")
-      setOpenSnackbar(true)
+      const { token, email: address, authorities } = await response.json()
+      const roles = authorities.map(auth => auth.authority)
+      const role = roles.includes('ROLE_ADMIN') ? 'admin'
+        : roles.includes('ROLE_PROFESSEUR') ? 'professor' : 'student'
+      sessionStorage.setItem('token', token)
+      onLogin({ email: address, name: address.split('@')[0], role })
+      navigate('/' + role, { replace: true })
+    } catch {
+      setError("Le service de connexion est indisponible. Réessayez dans un instant.")
     } finally {
       setLoading(false)
     }
-  }
-
-  const determineUserRole = (authorities) => {
-    if (!authorities || authorities.length === 0) return "student"
-    
-    const authList = authorities.map(auth => 
-      typeof auth === 'string' ? auth : auth.authority
-    )
-    
-    if (authList.some(auth => auth.includes("ADMIN"))) return "admin"
-    if (authList.some(auth => auth.includes("PROFESSEUR"))) return "professor"
-    return "student"
-  }
-
-  const extractIdFromToken = (token) => {
-    try {
-      const base64Url = token.split('.')[1]
-      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/')
-      const jsonPayload = decodeURIComponent(atob(base64).split('').map(c => {
-        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2)
-      }).join(''))
-      
-      return JSON.parse(jsonPayload).sub || Math.floor(Math.random() * 1000)
-    } catch (e) {
-      return Math.floor(Math.random() * 1000)
-    }
-  }
-
-  const handleCloseSnackbar = () => {
-    setOpenSnackbar(false)
   }
 
   const handleBackToHome = () => {
@@ -125,6 +78,7 @@ const EnhancedLogin = ({ onLogin }) => {
     <Box
       sx={{
         minHeight: "100vh",
+        py: 10,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -133,17 +87,17 @@ const EnhancedLogin = ({ onLogin }) => {
         overflow: "hidden",
       }}
     >
-      <Box 
+      <Box
         sx={{
-          position: "absolute", 
-          top: 20, 
-          left: 20, 
+          position: "absolute",
+          top: 20,
+          left: 20,
           zIndex: 20
         }}
       >
-        <Button 
-          variant="contained" 
-          color="primary" 
+        <Button
+          variant="contained"
+          color="primary"
           startIcon={<ArrowBack />}
           onClick={handleBackToHome}
           sx={{
@@ -153,7 +107,7 @@ const EnhancedLogin = ({ onLogin }) => {
             }
           }}
         >
-          Back
+          Retour
         </Button>
       </Box>
 
@@ -230,15 +184,15 @@ const EnhancedLogin = ({ onLogin }) => {
               }}
             >
               <School sx={{ fontSize: { xs: 60, md: 100 }, color: "white", mb: 2 }} />
-              <Typography 
-                variant="h3" 
-                fontWeight="bold" 
+              <Typography
+                variant="h3"
+                fontWeight="bold"
                 gutterBottom
                 sx={{ fontSize: { xs: "1.8rem", md: "2.5rem" } }}
               >
                 SmartCampus
               </Typography>
-              <Typography 
+              <Typography
                 variant="subtitle1"
                 sx={{ fontSize: { xs: "0.9rem", md: "1rem" } }}
               >
@@ -259,37 +213,37 @@ const EnhancedLogin = ({ onLogin }) => {
           >
             <Box sx={{ textAlign: "center", mb: 3 }}>
               <LockOpen color="primary" sx={{ fontSize: { xs: 40, md: 50 }, mb: 1 }} />
-              <Typography 
-                variant="h4" 
-                component="h1" 
-                fontWeight="bold" 
+              <Typography
+                variant="h4"
+                component="h1"
+                fontWeight="bold"
                 gutterBottom
                 sx={{ fontSize: { xs: "1.5rem", md: "2rem" } }}
               >
-                Welcome Back
+                Connexion
               </Typography>
-              <Typography 
-                variant="body1" 
+              <Typography
+                variant="body1"
                 color="text.secondary"
                 sx={{ fontSize: { xs: "0.9rem", md: "1rem" } }}
               >
-                Sign in to access your dashboard
+                Accédez à votre espace SmartCampus
               </Typography>
             </Box>
 
-            <Box component="form" onSubmit={handleSubmit} noValidate>
+            <Box component="form" onSubmit={handleSubmit}>
               <TextField
                 margin="normal"
                 required
                 fullWidth
                 id="email"
-                label="Email Address"
+                label="Adresse e-mail"
                 type="email"
                 name="email"
                 autoComplete="email"
                 autoFocus
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={e => { setEmail(e.target.value); setFailures(0); setError("") }}
                 sx={{ mb: 2 }}
               />
               <TextField
@@ -297,7 +251,7 @@ const EnhancedLogin = ({ onLogin }) => {
                 required
                 fullWidth
                 name="password"
-                label="Password"
+                label="Mot de passe"
                 type={showPassword ? "text" : "password"}
                 id="password"
                 autoComplete="current-password"
@@ -308,7 +262,7 @@ const EnhancedLogin = ({ onLogin }) => {
                   endAdornment: (
                     <InputAdornment position="end">
                       <IconButton
-                        aria-label="toggle password visibility"
+                        aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                         onClick={handleClickShowPassword}
                         onMouseDown={handleMouseDownPassword}
                         edge="end"
@@ -319,18 +273,14 @@ const EnhancedLogin = ({ onLogin }) => {
                   ),
                 }}
               />
-              <Box sx={{ textAlign: "right", mb: 2 }}>
-                <Link component={RouterLink} to="#" variant="body2">
-                  Forgot password?
-                </Link>
-              </Box>
-              <Button 
-                type="submit" 
-                fullWidth 
-                variant="contained" 
+              {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+              <Button
+                type="submit"
+                fullWidth
+                variant="contained"
                 disabled={loading}
-                sx={{ 
-                  py: 1.5, 
+                sx={{
+                  py: 1.5,
                   borderRadius: 2,
                   background: "linear-gradient(135deg, #3f51b5 0%, #00bcd4 100%)",
                   '&:hover': {
@@ -339,27 +289,13 @@ const EnhancedLogin = ({ onLogin }) => {
                   fontSize: { xs: "0.9rem", md: "1rem" }
                 }}
               >
-                {loading ? 'Signing In...' : 'Sign In'}
+                {loading ? 'Connexion…' : 'Se connecter'}
               </Button>
             </Box>
           </Box>
         </Paper>
       </Container>
 
-      <Snackbar 
-        open={openSnackbar} 
-        autoHideDuration={6000} 
-        onClose={handleCloseSnackbar}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }}
-      >
-        <Alert 
-          onClose={handleCloseSnackbar} 
-          severity="error" 
-          sx={{ width: { xs: "90%", sm: "100%" } }}
-        >
-          {error}
-        </Alert>
-      </Snackbar>
     </Box>
   )
 }

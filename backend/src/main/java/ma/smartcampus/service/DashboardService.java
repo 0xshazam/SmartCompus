@@ -1,5 +1,7 @@
 package ma.smartcampus.service;
 
+import java.time.Instant;
+import ma.smartcampus.entities.ReservationStatus;
 import ma.smartcampus.dto.DashboardResponse;
 import ma.smartcampus.entities.RoleType;
 import ma.smartcampus.repository.ReservationRepository;
@@ -27,6 +29,7 @@ public class DashboardService {
         return new DashboardResponse(
                 rooms.countByActiveTrue(),
                 reservations.countByOwner_Id(ownerId),
+                admin ? reservations.countByStatusAndStartAtAfter(ReservationStatus.PENDING, Instant.now()) : null,
                 admin ? users.countDistinctByRoles_Name(RoleType.ETUDIANT) : null,
                 admin ? users.countDistinctByRoles_Name(RoleType.PROFESSEUR) : null
         );

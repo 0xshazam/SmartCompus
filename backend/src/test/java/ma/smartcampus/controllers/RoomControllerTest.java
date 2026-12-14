@@ -45,7 +45,6 @@ class RoomControllerTest {
 
     private static final String PASSWORD = "1234";
     private static final String STUDENT = "etudiant@smartcompus.com";
-    // TODO: adapter aux emails réellement seedés pour les deux autres rôles
     private static final String TEACHER = "professeur@smartcompus.com";
     private static final String ADMIN = "admin@smartcompus.com";
 
@@ -64,7 +63,7 @@ class RoomControllerTest {
                 .andExpect(status().isOk())
                 .andReturn();
         JsonNode json = objectMapper.readTree(result.getResponse().getContentAsString());
-        return json.get("token").asText(); // TODO: adapter si le champ s'appelle accessToken / jwt
+        return json.get("token").asText();
     }
 
     private String bearer(String email) throws Exception {
@@ -81,7 +80,7 @@ class RoomControllerTest {
         return rooms.get(0).get("id").asLong();
     }
 
-    /** Crée une réservation ACTIVE pour {@code email} et renvoie son id. */
+    /** Crée une réservation pour {@code email} et renvoie son id. */
     private Long reserve(String email, Long roomId, Instant startAt, Instant endAt) throws Exception {
         String body = objectMapper.writeValueAsString(Map.of(
                 "roomId", roomId, "startAt", startAt.toString(), "endAt", endAt.toString()));
@@ -108,7 +107,7 @@ class RoomControllerTest {
                         .header("Authorization", bearer(STUDENT)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(4)))
-                .andExpect(jsonPath("$[?(@.active == false)]").isEmpty()) // TODO: adapter le nom du champ
+                .andExpect(jsonPath("$[?(@.active == false)]").isEmpty())
                 .andReturn();
 
         JsonNode rooms = objectMapper.readTree(result.getResponse().getContentAsString());
@@ -207,7 +206,7 @@ class RoomControllerTest {
         Long a102 = roomId("Salle A102");
         Instant start = Instant.now().truncatedTo(ChronoUnit.MILLIS).plus(3, ChronoUnit.DAYS);
         Instant end = start.plus(2, ChronoUnit.HOURS);
-        reserve(TEACHER, a102, start, end);
+        reserve(ADMIN, a102, start, end);
 
         // même période : A102 absente
         mockMvc.perform(get("/api/rooms/available")
@@ -234,6 +233,20 @@ class RoomControllerTest {
                         .header("Authorization", bearer(STUDENT)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].name", containsInAnyOrder("Salle A101", "Salle A102", "Amphi 1", "Labo Info 1")));
+    }
+
+    @Test
+    void availableCombinesFiltersAndExcludesPendingRequests() throws Exception {
+        Instant start = Instant.now().plus(10, ChronoUnit.DAYS);
+        Instant end = start.plus(1, ChronoUnit.HOURS);
+        String token = bearer(STUDENT);
+        for (int expected : List.of(1, 0)) {
+            mockMvc.perform(get("/api/rooms/available").header("Authorization", token)
+                            .param("name", "salle").param("minCapacity", "40")
+                            .param("startAt", start.toString()).param("endAt", end.toString()))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(expected)));
+            if (expected == 1) reserve(TEACHER, roomId("Salle A102"), start, end);
+        }
     }
 
     // 11. startAt après endAt -> 400

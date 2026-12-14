@@ -22,7 +22,9 @@ public class RoomController {
     @GetMapping("/available")
     public List<RoomResponse> available(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant startAt,
-            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant endAt) {
-        return service.available(startAt, endAt);
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant endAt,
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) Integer minCapacity) {
+        return service.available(startAt, endAt, name, minCapacity);
     }
 }

@@ -11,6 +11,11 @@ import org.springframework.web.method.annotation.MethodArgumentTypeMismatchExcep
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    @ExceptionHandler(org.springframework.security.core.AuthenticationException.class)
+    public ResponseEntity<ApiErrorResponse> unauthorized() {
+        return error(HttpStatus.UNAUTHORIZED, "Adresse e-mail ou mot de passe incorrect.");
+    }
+
     @ExceptionHandler({InvalidRequestException.class,
             MissingServletRequestParameterException.class,
             MethodArgumentTypeMismatchException.class,

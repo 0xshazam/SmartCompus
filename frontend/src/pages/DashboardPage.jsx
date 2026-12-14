@@ -56,7 +56,7 @@ export default function DashboardPage({ user, role }) {
       {
         label: 'Mes réservations',
         value: summary.reservationCount,
-        detail: 'actives et annulées',
+        detail: 'tous statuts confondus',
         icon: <EventAvailableRounded />,
         tone: 'cyan',
       },
@@ -115,6 +115,13 @@ export default function DashboardPage({ user, role }) {
             </Grid>
           ))}
         </Grid>
+      )}
+
+      {role === 'admin' && summary && (
+        <Alert severity={summary.pendingCount ? 'warning' : 'info'} sx={{ mb: 3 }}
+          action={<Button component={Link} to="/admin/requests" color="inherit">Examiner</Button>}>
+          Demandes à traiter · {summary.pendingCount}
+        </Alert>
       )}
 
       <section className="quick-actions">

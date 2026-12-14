@@ -215,7 +215,7 @@ a { color: inherit; }
 .page-section > .MuiAlert-root { border-radius: 12px; }
 .page-section .MuiChip-colorSuccess { color: #11685f; background: #dff3ee; }
 
-@media (max-width: 1120px) {
+@media (max-width: 1260px) {
   .navbar-toolbar.MuiToolbar-root { flex-wrap: wrap; padding-top: 12px; padding-bottom: 12px; gap: 12px; }
   .main-navigation { order: 3; width: 100%; justify-content: center; }
   .account-area { margin-left: auto; }
@@ -234,8 +234,8 @@ a { color: inherit; }
   .hero-emblem { display: none; }
   .page-section { padding: 20px 16px; }
   .page-heading { margin: -20px -16px 22px; padding: 24px 18px; }
-  .page-section { overflow-x: auto; }
-  .data-table.MuiTable-root { min-width: 680px; }
+  .data-table .MuiTableBody-root .MuiTableCell-root,
+  .data-table .MuiTableHead-root .MuiTableCell-root { padding: 10px; }
   .welcome-card { padding: 46px 24px; }
   .welcome-card h1 { font-size: 2.5rem; }
 }

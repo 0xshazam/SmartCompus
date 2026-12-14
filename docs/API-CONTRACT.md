@@ -1,41 +1,38 @@
 # Contrat API SmartCampus
 
-Conventions communes pour relier les modules. Les endpoints ci-dessous peuvent être livrés progressivement ; le suivi des tâches reste dans Jira.
+## Connexion
 
-## Authentification
+`POST /api/auth/login` accepte `{ "email": "...", "password": "..." }` et retourne `token`, `email` et `authorities`. Les rôles sont `ROLE_ETUDIANT`, `ROLE_PROFESSEUR` et `ROLE_ADMIN`. Les autres routes ci-dessous exigent `Authorization: Bearer <token>`.
 
-- `POST /api/auth/login` : corps `{ "email": "...", "password": "..." }` ; réponse `{ "token": "...", "email": "...", "authorities": [{ "authority": "ROLE_ETUDIANT" }] }`.
-- `POST /api/auth/verifier_token` : vérifie le JWT envoyé dans `Authorization: Bearer <token>`.
-- Rôles : ADMIN, PROFESSEUR, ETUDIANT. Les trois rôles peuvent consulter les salles et gérer leurs propres réservations.
-- La déconnexion efface la session locale ; elle ne révoque pas le JWT côté serveur. Comptes de démonstration et lancement : voir le [README](../README.md).
-
-## Modèles
-
-- **Room** : `id`, `name`, `capacity`, `location`, `active`. Une salle est un lieu physique, distinct d'une classe pédagogique. Nom unique, capacité positive ; les salles inactives sont exclues des résultats.
-- **Reservation** : `id`, `roomId`, `startAt`, `endAt`, `status` (ACTIVE ou CANCELLED). Le propriétaire est déduit du JWT côté serveur ; le client n'envoie pas de `userId`.
+`POST /api/auth/verifier_token` vérifie la session. La déconnexion efface la session de l’onglet. Le JWT reste valable jusqu’à expiration pour un compte actif.
 
 ## Salles et réservations
 
-Toutes ces routes nécessitent un utilisateur authentifié.
-
-| Méthode | Route | Utilisation |
+| Méthode | Route | Résultat |
 | --- | --- | --- |
-| GET | `/api/rooms?name=&minCapacity=` | Catalogue trié par nom ; recherche partielle sans distinction de casse et capacité minimale positive. Filtres combinables et facultatifs. |
-| GET | `/api/rooms/available?startAt=&endAt=` | Salles libres pour la période demandée. |
-| POST | `/api/reservations` | Création avec `{ "roomId": 1, "startAt": "...", "endAt": "..." }` ; réponse 201 avec la réservation. |
-| GET | `/api/reservations/mine` | Réservations de l'utilisateur connecté. |
-| POST | `/api/reservations/{id}/cancel` | Annulation par le propriétaire ; réponse 200 avec le statut CANCELLED. |
-| GET | `/api/dashboard` | Résumé en lecture seule : salles actives et réservations personnelles ; pour un administrateur, comptes étudiants et professeurs. |
+| GET | `/api/rooms` | Salles actives triées par nom. Filtres facultatifs `name` et `minCapacity`. |
+| GET | `/api/rooms/available` | Même recherche avec `startAt` et `endAt` obligatoires. Exclut les salles occupées. |
+| POST | `/api/reservations` | Envoyer `roomId`, `startAt` et `endAt`. Réponse 201 avec la réservation. Le serveur détermine le propriétaire et le statut. |
+| GET | `/api/reservations/mine` | Historique personnel par date de début croissante. |
+| POST | `/api/reservations/{id}/cancel` | Le propriétaire peut annuler une demande ou une réservation confirmée avant son début. |
+| GET | `/api/dashboard` | Nombre de salles actives et de réservations personnelles tous statuts confondus. L’administrateur voit aussi les effectifs et `pendingCount`. |
 
-## Règles communes
+### Administration
 
-- Dates ISO 8601 avec décalage explicite ; comparer des instants UTC et afficher dans `Africa/Casablanca`. Le début doit précéder la fin.
-- Deux réservations ACTIVE de la même salle se chevauchent si `existing.startAt < requested.endAt` et `existing.endAt > requested.startAt`. Deux créneaux adjacents sont autorisés.
-- Empêcher la double réservation même en cas de requêtes simultanées ; choisir le mécanisme transactionnel lors de l'implémentation. Une requête reçoit 409 uniquement si un conflit réel est détecté.
-- Une réservation annulée libère le créneau. Un utilisateur ne peut pas annuler la réservation d'un autre.
+| Méthode | Route | Résultat |
+| --- | --- | --- |
+| GET | `/api/admin/reservations/pending` | Demandes à venir en attente, les plus proches en premier. |
+| POST | `/api/admin/reservations/{id}/approve` | Confirme une demande en attente pour une salle active. |
+| POST | `/api/admin/reservations/{id}/reject` | Refuse une demande en attente et libère la salle. |
 
-## Réponses
+Une réservation contient `id`, `roomId`, `roomName`, `ownerEmail`, `startAt`, `endAt` et `status`. Les réponses de décision et d’annulation renvoient la réservation mise à jour.
 
-400 : paramètres invalides ou manquants ; 401 : authentification absente ou invalide ; 403 : utilisateur non propriétaire ; 404 : salle inconnue/inactive ou réservation introuvable ; 409 : chevauchement ou réservation déjà annulée.
+## Règles métier
 
-Les erreurs utilisent au minimum `{ "error": "Bad Request", "message": "Explication compréhensible" }`. Un résultat vide est une liste `[]`, avec un message adapté dans l'interface.
+- Les dates ISO 8601 incluent le décalage horaire. L’interface utilise l’heure de Casablanca. Le début doit être futur et précéder la fin.
+- Une demande étudiante ou enseignante est `PENDING`. Une approbation ou une réservation de l’administrateur donne `ACTIVE`. Ces deux statuts bloquent le créneau. Deux créneaux adjacents sont autorisés.
+- À l’heure de début, une demande encore `PENDING` est considérée comme expirée. Son statut en base reste inchangé. Elle disparaît de la file et libère la salle. Une réservation `ACTIVE` reste occupée jusqu’à sa fin.
+- `CANCELLED` et `REJECTED` sont définitifs. Créer une autre demande pour réserver à nouveau.
+- La création verrouille la salle avant de vérifier les conflits. Une décision ou une annulation verrouille la réservation pour empêcher des modifications concurrentes incompatibles.
+
+Une liste vide vaut `[]`. Les codes d’erreur sont 400 (saisie), 401 (connexion), 403 (droits), 404 (ressource absente ou salle inactive à la création) et 409 (conflit de créneau ou changement d’état impossible).

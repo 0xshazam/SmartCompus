@@ -1,5 +1,6 @@
 package ma.smartcampus.service;
 
+import java.time.Instant;
 import java.util.List;
 import ma.smartcampus.dto.CreateReservationRequest;
 import ma.smartcampus.dto.ReservationResponse;
@@ -37,18 +38,23 @@ public class ReservationService {
             throw new InvalidRequestException("startAt doit être strictement antérieur à endAt");
         }
 
-        Utilisateur owner = users.findById(ownerId)
-                .orElseThrow(() -> new ResourceNotFoundException("Utilisateur authentifié introuvable"));
+        // Verrouiller avant toute lecture pour voir la dernière réservation validée sous MySQL.
         Room room = rooms.findByIdForUpdate(request.roomId())
                 .filter(Room::isActive)
                 .orElseThrow(() -> new ResourceNotFoundException("Salle introuvable ou inactive"));
 
+        Instant now = Instant.now();
+        if (!request.startAt().isAfter(now)) {
+            throw new InvalidRequestException("Choisissez un créneau à venir.");
+        }
         long conflicts = reservations.countOverlapping(
-                room.getId(), ReservationStatus.ACTIVE, request.startAt(), request.endAt());
+                room.getId(), now, request.startAt(), request.endAt());
         if (conflicts > 0) {
             throw new ReservationConflictException("La salle est déjà réservée sur ce créneau");
         }
 
+        Utilisateur owner = users.findById(ownerId)
+                .orElseThrow(() -> new ResourceNotFoundException("Utilisateur authentifié introuvable"));
         Reservation reservation = new Reservation(room, owner, request.startAt(), request.endAt());
         return ReservationResponse.from(reservations.save(reservation));
     }
@@ -65,17 +71,30 @@ public class ReservationService {
 
     @Transactional
     public ReservationResponse cancel(Long reservationId, Long ownerId) {
-        Reservation reservation = reservations.findById(reservationId)
-                .orElseThrow(() -> new ResourceNotFoundException("Réservation introuvable"));
+        Reservation reservation = lock(reservationId);
 
         if (!reservation.getOwner().getId().equals(ownerId)) {
             throw new ForbiddenOperationException("Vous ne pouvez annuler que vos propres réservations");
         }
-        if (reservation.getStatus() == ReservationStatus.CANCELLED) {
-            throw new ReservationConflictException("La réservation est déjà annulée");
-        }
-
         reservation.cancel();
         return ReservationResponse.from(reservation);
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReservationResponse> pending() {
+        return reservations.findByStatusAndStartAtAfterOrderByStartAtAsc(ReservationStatus.PENDING, Instant.now())
+                .stream().map(ReservationResponse::from).toList();
+    }
+
+    @Transactional
+    public ReservationResponse decide(Long reservationId, boolean approve) {
+        Reservation reservation = lock(reservationId);
+        reservation.decide(approve);
+        return ReservationResponse.from(reservation);
+    }
+
+    private Reservation lock(Long id) {
+        return reservations.findByIdForUpdate(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Réservation introuvable"));
     }
 }

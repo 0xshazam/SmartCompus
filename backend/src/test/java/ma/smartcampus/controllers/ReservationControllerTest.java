@@ -12,6 +12,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import ma.smartcampus.entities.Reservation;
 import ma.smartcampus.entities.ReservationStatus;
 import ma.smartcampus.entities.Room;
 import ma.smartcampus.entities.Utilisateur;
@@ -49,6 +50,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @AutoConfigureMockMvc
 @ActiveProfiles("dev")
 class ReservationControllerTest {
+    private static final int YEAR = java.time.Year.now().getValue() + 1;
     private static final String PASSWORD = "1234";
     private static final String STUDENT = "etudiant@smartcompus.com";
     private static final String TEACHER = "professeur@smartcompus.com";
@@ -70,7 +72,7 @@ class ReservationControllerTest {
         Room room = activeRooms().get(0);
         mockMvc.perform(post("/api/reservations")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestBody(room.getId(), "2026-11-01T09:00:00Z", "2026-11-01T10:00:00Z")))
+                        .content(requestBody(room.getId(), YEAR + "-11-01T09:00:00Z", YEAR + "-11-01T10:00:00Z")))
                 .andExpect(status().isUnauthorized());
 
         mockMvc.perform(get("/api/reservations/mine"))
@@ -86,8 +88,9 @@ class ReservationControllerTest {
         Utilisateur student = users.findByEmail(STUDENT);
         Utilisateur admin = users.findByEmail(ADMIN);
         Map<String, Object> body = request(room.getId(),
-                "2026-11-01T09:00:00Z", "2026-11-01T10:00:00Z");
+                YEAR + "-11-01T09:00:00Z", YEAR + "-11-01T10:00:00Z");
         body.put("userId", admin.getId());
+        body.put("status", "ACTIVE");
 
         mockMvc.perform(post("/api/reservations")
                         .header("Authorization", bearer(STUDENT))
@@ -95,7 +98,7 @@ class ReservationControllerTest {
                         .content(objectMapper.writeValueAsString(body)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.roomId").value(room.getId()))
-                .andExpect(jsonPath("$.status").value("ACTIVE"));
+                .andExpect(jsonPath("$.status").value("PENDING"));
 
         assertThat(reservations.findByOwner_IdOrderByStartAtAsc(student.getId())).hasSize(1);
         assertThat(reservations.findByOwner_IdOrderByStartAtAsc(admin.getId())).isEmpty();
@@ -111,8 +114,8 @@ class ReservationControllerTest {
                             .header("Authorization", bearer(accounts.get(index)))
                             .contentType(MediaType.APPLICATION_JSON)
                             .content(requestBody(room.getId(),
-                                    "2026-11-02T%02d:00:00Z".formatted(hour),
-                                    "2026-11-02T%02d:00:00Z".formatted(hour + 1))))
+                                    YEAR + "-11-02T%02d:00:00Z".formatted(hour),
+                                    YEAR + "-11-02T%02d:00:00Z".formatted(hour + 1))))
                     .andExpect(status().isCreated());
         }
     }
@@ -125,7 +128,7 @@ class ReservationControllerTest {
         mockMvc.perform(post("/api/reservations")
                         .header("Authorization", token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestBody(room.getId(), "2026-11-03T10:00:00Z", "2026-11-03T10:00:00Z")))
+                        .content(requestBody(room.getId(), YEAR + "-11-03T10:00:00Z", YEAR + "-11-03T10:00:00Z")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("startAt doit être strictement antérieur à endAt"));
 
@@ -152,7 +155,7 @@ class ReservationControllerTest {
             mockMvc.perform(post("/api/reservations")
                             .header("Authorization", token)
                             .contentType(MediaType.APPLICATION_JSON)
-                            .content(requestBody(roomId, "2026-11-04T09:00:00Z", "2026-11-04T10:00:00Z")))
+                            .content(requestBody(roomId, YEAR + "-11-04T09:00:00Z", YEAR + "-11-04T10:00:00Z")))
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.message").value("Salle introuvable ou inactive"));
         }
@@ -166,22 +169,22 @@ class ReservationControllerTest {
         mockMvc.perform(post("/api/reservations")
                         .header("Authorization", token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestBody(room.getId(), "2026-11-05T09:00:00Z", "2026-11-05T10:00:00Z")))
+                        .content(requestBody(room.getId(), YEAR + "-11-05T09:00:00Z", YEAR + "-11-05T10:00:00Z")))
                 .andExpect(status().isCreated());
 
         mockMvc.perform(post("/api/reservations")
                         .header("Authorization", token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestBody(room.getId(), "2026-11-05T09:30:00Z", "2026-11-05T10:30:00Z")))
+                        .content(requestBody(room.getId(), YEAR + "-11-05T09:30:00Z", YEAR + "-11-05T10:30:00Z")))
                 .andExpect(status().isConflict());
 
         mockMvc.perform(post("/api/reservations")
                         .header("Authorization", token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestBody(room.getId(), "2026-11-05T10:00:00Z", "2026-11-05T11:00:00Z")))
+                        .content(requestBody(room.getId(), YEAR + "-11-05T10:00:00Z", YEAR + "-11-05T11:00:00Z")))
                 .andExpect(status().isCreated());
 
-        assertThat(reservations.countByRoom_IdAndStatus(room.getId(), ReservationStatus.ACTIVE)).isEqualTo(2);
+        assertThat(reservations.countByRoom_IdAndStatus(room.getId(), ReservationStatus.PENDING)).isEqualTo(2);
     }
 
     @Test
@@ -194,34 +197,34 @@ class ReservationControllerTest {
                         .header("Authorization", studentToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody(activeRooms.get(0).getId(),
-                                "2026-11-06T12:00:00Z", "2026-11-06T13:00:00Z")))
+                                YEAR + "-11-06T12:00:00Z", YEAR + "-11-06T13:00:00Z")))
                 .andExpect(status().isCreated());
         mockMvc.perform(post("/api/reservations")
                         .header("Authorization", studentToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody(activeRooms.get(0).getId(),
-                                "2026-11-06T09:00:00Z", "2026-11-06T10:00:00Z")))
+                                YEAR + "-11-06T09:00:00Z", YEAR + "-11-06T10:00:00Z")))
                 .andExpect(status().isCreated());
         mockMvc.perform(post("/api/reservations")
                         .header("Authorization", teacherToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(requestBody(activeRooms.get(1).getId(),
-                                "2026-11-06T10:00:00Z", "2026-11-06T11:00:00Z")))
+                                YEAR + "-11-06T10:00:00Z", YEAR + "-11-06T11:00:00Z")))
                 .andExpect(status().isCreated());
 
         mockMvc.perform(get("/api/reservations/mine")
                         .header("Authorization", studentToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$", hasSize(2)))
-                .andExpect(jsonPath("$[0].startAt").value("2026-11-06T09:00:00Z"))
-                .andExpect(jsonPath("$[1].startAt").value("2026-11-06T12:00:00Z"));
+                .andExpect(jsonPath("$[0].startAt").value(YEAR + "-11-06T09:00:00Z"))
+                .andExpect(jsonPath("$[1].startAt").value(YEAR + "-11-06T12:00:00Z"));
     }
 
     @Test
     void create_twoConcurrentRequests_allowExactlyOneReservation() throws Exception {
         Room room = activeRooms().get(0);
         String token = bearer(STUDENT);
-        String body = requestBody(room.getId(), "2026-11-07T09:00:00Z", "2026-11-07T11:00:00Z");
+        String body = requestBody(room.getId(), YEAR + "-11-07T09:00:00Z", YEAR + "-11-07T11:00:00Z");
         CountDownLatch ready = new CountDownLatch(2);
         CountDownLatch start = new CountDownLatch(1);
         ExecutorService executor = Executors.newFixedThreadPool(2);
@@ -249,7 +252,7 @@ class ReservationControllerTest {
             executor.shutdownNow();
         }
 
-        assertThat(reservations.countByRoom_IdAndStatus(room.getId(), ReservationStatus.ACTIVE)).isEqualTo(1);
+        assertThat(reservations.countByRoom_IdAndStatus(room.getId(), ReservationStatus.PENDING)).isEqualTo(1);
     }
 
     @Test
@@ -260,7 +263,7 @@ class ReservationControllerTest {
         mockMvc.perform(post("/api/reservations")
                         .header("Authorization", studentToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestBody(room.getId(), "2026-11-08T09:00:00Z", "2026-11-08T10:00:00Z")))
+                        .content(requestBody(room.getId(), YEAR + "-11-08T09:00:00Z", YEAR + "-11-08T10:00:00Z")))
                 .andExpect(status().isCreated());
         Long reservationId = reservations.findByOwner_IdOrderByStartAtAsc(users.findByEmail(STUDENT).getId())
                 .get(0).getId();
@@ -276,7 +279,7 @@ class ReservationControllerTest {
         mockMvc.perform(post("/api/reservations")
                         .header("Authorization", bearer(TEACHER))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestBody(room.getId(), "2026-11-08T09:00:00Z", "2026-11-08T10:00:00Z")))
+                        .content(requestBody(room.getId(), YEAR + "-11-08T09:00:00Z", YEAR + "-11-08T10:00:00Z")))
                 .andExpect(status().isCreated());
     }
 
@@ -286,7 +289,7 @@ class ReservationControllerTest {
         mockMvc.perform(post("/api/reservations")
                         .header("Authorization", bearer(STUDENT))
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestBody(room.getId(), "2026-11-09T09:00:00Z", "2026-11-09T10:00:00Z")))
+                        .content(requestBody(room.getId(), YEAR + "-11-09T09:00:00Z", YEAR + "-11-09T10:00:00Z")))
                 .andExpect(status().isCreated());
         Long reservationId = reservations.findByOwner_IdOrderByStartAtAsc(users.findByEmail(STUDENT).getId())
                 .get(0).getId();
@@ -297,7 +300,7 @@ class ReservationControllerTest {
                 .andExpect(jsonPath("$.message").value("Vous ne pouvez annuler que vos propres réservations"));
 
         assertThat(reservations.findById(reservationId).orElseThrow().getStatus())
-                .isEqualTo(ReservationStatus.ACTIVE);
+                .isEqualTo(ReservationStatus.PENDING);
     }
 
     @Test
@@ -315,7 +318,7 @@ class ReservationControllerTest {
         mockMvc.perform(post("/api/reservations")
                         .header("Authorization", token)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(requestBody(room.getId(), "2026-11-10T09:00:00Z", "2026-11-10T10:00:00Z")))
+                        .content(requestBody(room.getId(), YEAR + "-11-10T09:00:00Z", YEAR + "-11-10T10:00:00Z")))
                 .andExpect(status().isCreated());
         Long reservationId = reservations.findByOwner_IdOrderByStartAtAsc(users.findByEmail(STUDENT).getId())
                 .get(0).getId();
@@ -330,6 +333,95 @@ class ReservationControllerTest {
 
         assertThat(reservations.findById(reservationId).orElseThrow().getStatus())
                 .isEqualTo(ReservationStatus.CANCELLED);
+    }
+
+    @Test
+    void onlyAdminCanReviewAndApprovalKeepsTheSlotOccupied() throws Exception {
+        String student = bearer(STUDENT);
+        String admin = bearer(ADMIN);
+        Long room = activeRooms().get(0).getId();
+        String body = requestBody(room, YEAR + "-01-01T09:00:00Z", YEAR + "-01-01T10:00:00Z");
+        long id = createPending(student, body);
+        String decision = "/api/admin/reservations/" + id;
+
+        for (String token : List.of(student, bearer(TEACHER))) {
+            mockMvc.perform(get("/api/admin/reservations/pending").header("Authorization", token))
+                    .andExpect(status().isForbidden());
+            for (String action : List.of("/approve", "/reject")) {
+                mockMvc.perform(post(decision + action).header("Authorization", token))
+                        .andExpect(status().isForbidden());
+            }
+        }
+        mockMvc.perform(get("/api/admin/reservations/pending").header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].ownerEmail").value(STUDENT))
+                .andExpect(jsonPath("$[0].roomName").isNotEmpty());
+        mockMvc.perform(get("/api/dashboard").header("Authorization", admin))
+                .andExpect(jsonPath("$.pendingCount").value(1));
+        mockMvc.perform(post(decision + "/approve").header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("ACTIVE"));
+        mockMvc.perform(get("/api/dashboard").header("Authorization", admin))
+                .andExpect(jsonPath("$.pendingCount").value(0));
+        mockMvc.perform(post(decision + "/reject").header("Authorization", admin))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get("/api/reservations/mine").header("Authorization", student))
+                .andExpect(jsonPath("$[0].status").value("ACTIVE"));
+        mockMvc.perform(post("/api/reservations").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/reservations/{id}/cancel", id).header("Authorization", student))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
+    @Test
+    void rejectionReleasesSlotAndWithdrawnRequestsCannotBeApproved() throws Exception {
+        String teacher = bearer(TEACHER);
+        String admin = bearer(ADMIN);
+        String body = requestBody(activeRooms().get(0).getId(),
+                YEAR + "-01-01T09:00:00Z", YEAR + "-01-01T10:00:00Z");
+        long id = createPending(teacher, body);
+        mockMvc.perform(post("/api/admin/reservations/{id}/reject", id).header("Authorization", admin))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("REJECTED"));
+        mockMvc.perform(post("/api/reservations/{id}/cancel", id).header("Authorization", teacher))
+                .andExpect(status().isConflict());
+        long next = createPending(teacher, body);
+        mockMvc.perform(post("/api/reservations/{id}/cancel", next).header("Authorization", teacher))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/admin/reservations/{id}/approve", next).header("Authorization", admin))
+                .andExpect(status().isConflict());
+        mockMvc.perform(post("/api/reservations").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("ACTIVE"));
+        mockMvc.perform(get("/api/admin/reservations/pending").header("Authorization", admin))
+                .andExpect(jsonPath("$", hasSize(0)));
+    }
+
+    @Test
+    void expiredRequestsCannotBeDecidedAndDoNotBlockLaterBookings() throws Exception {
+        String admin = bearer(ADMIN);
+        Room room = activeRooms().get(0);
+        Instant past = Instant.now().minusSeconds(120);
+        Instant future = Instant.now().plusSeconds(3600);
+        mockMvc.perform(post("/api/reservations").header("Authorization", admin)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody(room.getId(), past.toString(), future.toString())))
+                .andExpect(status().isBadRequest());
+        var expired = reservations.save(new Reservation(
+                room, users.findByEmail(STUDENT), past, future));
+        mockMvc.perform(get("/api/admin/reservations/pending").header("Authorization", admin))
+                .andExpect(jsonPath("$", hasSize(0)));
+        mockMvc.perform(post("/api/admin/reservations/{id}/approve", expired.getId())
+                        .header("Authorization", admin)).andExpect(status().isConflict());
+        createPending(bearer(TEACHER), requestBody(room.getId(),
+                future.minusSeconds(600).toString(), future.toString()));
+    }
+
+    private long createPending(String token, String body) throws Exception {
+        MvcResult result = mockMvc.perform(post("/api/reservations").header("Authorization", token)
+                        .contentType(MediaType.APPLICATION_JSON).content(body))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("PENDING"))
+                .andReturn();
+        return objectMapper.readTree(result.getResponse().getContentAsString()).get("id").asLong();
     }
 
     private List<Room> activeRooms() {

@@ -32,7 +32,8 @@ public class SecurityConfig {
             .exceptionHandling(errors -> errors.authenticationEntryPoint(entryPoint))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/health").permitAll()
-                .requestMatchers("/api/auth/**").permitAll()
+                .requestMatchers("/api/auth/login").permitAll()
+                .requestMatchers("/api/auth/verifier_token").authenticated()
                 .requestMatchers("/api/admin/**").hasAuthority("ROLE_ADMIN")
                 .requestMatchers("/api/prof/**").hasAuthority("ROLE_PROFESSEUR")
                 .requestMatchers("/api/etudiant/**").hasAuthority("ROLE_ETUDIANT")

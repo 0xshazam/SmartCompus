@@ -7,6 +7,8 @@ import ma.smartcampus.entities.ReservationStatus;
 public record ReservationResponse(
         Long id,
         Long roomId,
+        String roomName,
+        String ownerEmail,
         Instant startAt,
         Instant endAt,
         ReservationStatus status) {
@@ -15,6 +17,8 @@ public record ReservationResponse(
         return new ReservationResponse(
                 reservation.getId(),
                 reservation.getRoom().getId(),
+                reservation.getRoom().getName(),
+                reservation.getOwner().getEmail(),
                 reservation.getStartAt(),
                 reservation.getEndAt(),
                 reservation.getStatus());

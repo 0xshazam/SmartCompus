@@ -35,6 +35,7 @@ pipeline {
                 dir('backend') { sh 'sh ./mvnw -B package -DskipTests' }
                 dir('frontend') {
                     sh 'npm ci'
+                    sh 'npm test'
                     // URL relative : Nginx relaie /api/ vers le backend livré.
                     sh 'VITE_API_URL= npm run build'
                 }
