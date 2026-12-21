@@ -1,0 +1,22 @@
+---
+- name: Déployer les services SmartCampus
+  community.docker.docker_compose_v2:
+    project_src: "{{ smartcampus_project_dir }}"
+    files:
+      - "{{ smartcampus_compose_file }}"
+      - "{{ smartcampus_compose_override_file }}"
+    env_files:
+      - "{{ smartcampus_env_file }}"
+    state: present
+    pull: missing
+    recreate: auto
+    wait: true
+    wait_timeout: "{{ smartcampus_wait_timeout }}"
+  environment:
+    SMARTCAMPUS_NETWORK_NAME: "{{ smartcampus_network_name }}"
+  register: smartcampus_deployment
+  no_log: true
+
+- name: Confirmer le déploiement SmartCampus
+  ansible.builtin.debug:
+    msg: "SmartCampus est déployé sur le réseau Terraform {{ smartcampus_network_name }}."
