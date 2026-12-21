@@ -33,6 +33,7 @@ services:
       - "${DOCKER_GID:-0}"
     networks:
       - smartcompus-network
+      - smartcampus-delivery-network
 
   ngrok:
     image: ngrok/ngrok:3.39.13-alpine
@@ -60,3 +61,7 @@ volumes:
 networks:
   smartcompus-network:
     driver: bridge
+
+  smartcampus-delivery-network:
+    external: true
+    name: ${SMARTCAMPUS_NETWORK_NAME:-smartcampus-dev-delivery-net}
