@@ -29,5 +29,5 @@ data:
   DB_USERNAME: smartcampus
   SPRING_PROFILES_ACTIVE: dev
   DEV_SEED_ENABLED: "true"
-  CORS_ALLOWED_ORIGINS: http://localhost:3001
+  CORS_ALLOWED_ORIGINS: {{ app_origin | default("http://localhost:3001") | to_json }}
   APP_RELEASE: {{ release_tag | to_json }}

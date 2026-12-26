@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+stack=infra/terraform/azure
+plan=$(mktemp)
+trap 'rm -f "$plan"' EXIT
+
+export TF_VAR_admin_source_cidr
+TF_VAR_admin_source_cidr="$(curl -fsS --max-time 12 https://api.ipify.org)/32"
+export TF_VAR_ssh_public_key
+TF_VAR_ssh_public_key=$(ssh-keygen -y -f "$AZURE_SSH_KEY")
+
+terraform -chdir="$stack" init -input=false -lockfile=readonly -reconfigure \
+    -backend-config="resource_group_name=$TF_VAR_rg_name" \
+    -backend-config="storage_account_name=$AZURE_STATE_STORAGE" \
+    -backend-config=container_name=tfstate \
+    -backend-config=key=smartcampus.azure.tfstate
+terraform -chdir="$stack" validate
+terraform -chdir="$stack" plan -input=false -out="$plan"
+terraform -chdir="$stack" apply -input=false "$plan"

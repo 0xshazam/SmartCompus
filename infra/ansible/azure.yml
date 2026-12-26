@@ -1,0 +1,126 @@
+---
+- name: Préparer K3s et déployer SmartCampus
+  hosts: smartcampus
+  become: true
+  gather_facts: false
+  vars:
+    kubeconfig_path: /etc/rancher/k3s/k3s.yaml
+    release_namespace: smartcampus
+    mysql_claim: smartcampus-mysql
+    app_origin: "https://{{ smartcampus_hostname }}"
+  environment:
+    KUBECONFIG: "{{ kubeconfig_path }}"
+
+  tasks:
+    - name: Attendre l’accès SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 180
+
+    - name: Charger les secrets de livraison
+      ansible.builtin.include_vars:
+        file: "{{ vault_file }}"
+        name: release_secrets
+      no_log: true
+
+    - name: Installer la version choisie de K3s
+      block:
+        - name: Télécharger le script d’installation officiel
+          ansible.builtin.get_url:
+            url: https://get.k3s.io
+            dest: /usr/local/sbin/install-smartcampus-k3s
+            mode: "0755"
+
+        - name: Installer K3s comme service système
+          ansible.builtin.command: /usr/local/sbin/install-smartcampus-k3s
+          environment:
+            INSTALL_K3S_VERSION: "{{ k3s_version }}"
+          args:
+            creates: /etc/systemd/system/k3s.service
+
+    - name: Garder K3s démarré
+      ansible.builtin.systemd_service:
+        name: k3s
+        state: started
+        enabled: true
+
+    - name: Attendre la disponibilité du cluster
+      ansible.builtin.command: /usr/local/bin/k3s kubectl get --raw=/readyz
+      register: k3s_ready
+      until: k3s_ready.rc == 0
+      retries: 40
+      delay: 5
+      changed_when: false
+
+    - name: Appliquer la configuration Traefik
+      ansible.builtin.command:
+        argv: [/usr/local/bin/kubectl, apply, --server-side, --field-manager=smartcampus-azure, -f, "-"]
+        stdin: "{{ lookup('ansible.builtin.template', 'templates/azure-traefik.yml.j2') }}"
+      register: traefik_config
+      changed_when: "'serverside-applied' in traefik_config.stdout"
+
+    - name: Préparer le namespace et le stockage MySQL
+      ansible.builtin.command:
+        argv: [/usr/local/bin/kubectl, apply, --server-side, --field-manager=smartcampus-azure, -f, "-"]
+        stdin: "{{ lookup('ansible.builtin.template', 'templates/azure-storage.yml.j2') }}"
+      changed_when: false
+
+    - name: Appliquer la configuration et les secrets Kubernetes
+      ansible.builtin.command:
+        argv: [/usr/local/bin/kubectl, apply, --server-side, --field-manager=smartcampus-release, -f, "-"]
+        stdin: "{{ lookup('ansible.builtin.template', 'templates/minikube-config.yml.j2') }}"
+      no_log: true
+      changed_when: false
+
+    - name: Créer le répertoire des manifestes
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: directory
+        mode: "0755"
+      loop:
+        - /opt/smartcampus/k8s
+        - /opt/smartcampus/infra/minikube
+
+    - name: Copier les manifestes et le script de rendu
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../{{ item.source }}"
+        dest: "/opt/smartcampus/{{ item.destination }}"
+        mode: preserve
+      loop:
+        - {source: "k8s/kustomization.yaml", destination: "k8s/kustomization.yaml"}
+        - {source: "k8s/deployment.yaml", destination: "k8s/deployment.yaml"}
+        - {source: "k8s/service.yaml", destination: "k8s/service.yaml"}
+        - {source: "k8s/mysql.yaml", destination: "k8s/mysql.yaml"}
+        - {source: "k8s/release/", destination: "k8s/release/"}
+        - {source: "infra/minikube/render.sh", destination: "infra/minikube/render.sh"}
+
+    - name: Déployer les images du commit et attendre les workloads
+      ansible.builtin.command:
+        argv: [bash, /opt/smartcampus/infra/minikube/render.sh, "{{ release_repository }}", "{{ release_tag }}", "{{ release_namespace }}", "{{ mysql_claim }}"]
+      changed_when: false
+
+    - name: Attendre les trois workloads
+      ansible.builtin.command:
+        argv: [/usr/local/bin/kubectl, -n, "{{ release_namespace }}", rollout, status, "{{ item }}", --timeout=420s]
+      loop:
+        - statefulset/mysql
+        - deployment/smartcampus
+        - deployment/smartcampus-frontend
+      changed_when: false
+
+    - name: Ouvrir l’accès HTTPS
+      ansible.builtin.command:
+        argv: [/usr/local/bin/kubectl, apply, --server-side, --field-manager=smartcampus-azure, -f, "-"]
+        stdin: "{{ lookup('ansible.builtin.template', 'templates/azure-ingress.yml.j2') }}"
+      changed_when: false
+
+    - name: Vérifier les images en cours d’exécution
+      ansible.builtin.command:
+        argv: [/usr/local/bin/kubectl, -n, "{{ release_namespace }}", get, deployment/smartcampus, deployment/smartcampus-frontend, "-o=jsonpath={range .items[*]}{.spec.template.spec.containers[0].image}{'\n'}{end}"]
+      register: deployed_images
+      changed_when: false
+
+    - name: Confirmer les images du commit Jenkins
+      ansible.builtin.assert:
+        that:
+          - (release_repository ~ ':backend-' ~ release_tag) in deployed_images.stdout_lines
+          - (release_repository ~ ':frontend-' ~ release_tag) in deployed_images.stdout_lines

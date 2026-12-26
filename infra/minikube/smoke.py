@@ -8,7 +8,7 @@ from urllib.request import Request, urlopen
 
 
 def call(path, body=None, token=None, method=None):
-    headers = {"Origin": "http://localhost:3001"}
+    headers = {"Origin": os.environ.get("SMARTCAMPUS_ORIGIN", "http://localhost:3001")}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     if body is not None:
@@ -29,7 +29,7 @@ def login(account):
 
 
 def verify(release_tag):
-    for attempt in range(30):
+    for attempt in range(90):
         try:
             assert b"SmartCampus" in call("/")
             assert call("/health").strip() == b"ok"
@@ -38,7 +38,7 @@ def verify(release_tag):
             admin = login("admin")
             break
         except (OSError, AssertionError):
-            if attempt == 29:
+            if attempt == 89:
                 raise
             time.sleep(2)
 

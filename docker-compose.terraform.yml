@@ -1,4 +1,0 @@
-networks:
-  default:
-    external: true
-    name: "${SMARTCAMPUS_NETWORK_NAME:?Terraform network is required}"

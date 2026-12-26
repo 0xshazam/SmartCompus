@@ -9,6 +9,7 @@ pipeline {
 
     parameters {
         booleanParam(name: 'PUBLISH_IMAGES', defaultValue: true, description: 'Publier les images sur Docker Hub.')
+        booleanParam(name: 'DEPLOY_AZURE', defaultValue: false, description: 'Publier et déployer SmartCampus sur Azure K3s.')
         booleanParam(name: 'DEPLOY_APPLICATION', defaultValue: false, description: 'Déployer et vérifier SmartCampus dans Minikube.')
     }
 
@@ -26,6 +27,9 @@ pipeline {
                     env.GIT_COMMIT = revision.GIT_COMMIT
                     env.GIT_BRANCH = revision.GIT_BRANCH
                     env.IMAGE_TAG = 'sha-' + revision.GIT_COMMIT.take(12)
+                    if (params.DEPLOY_AZURE && params.DEPLOY_APPLICATION) {
+                        error('Choisir une seule cible de déploiement.')
+                    }
                 }
             }
         }
@@ -43,12 +47,67 @@ pipeline {
         }
 
         stage('Build images') {
+            when { expression { !params.DEPLOY_AZURE } }
             steps {
                 sh '''
                     set -eu
                     docker buildx build --load --label "org.opencontainers.image.revision=$GIT_COMMIT" --tag "$IMAGE_REPO:backend-$IMAGE_TAG" backend
                     docker buildx build --load --label "org.opencontainers.image.revision=$GIT_COMMIT" --tag "$IMAGE_REPO:frontend-$IMAGE_TAG" frontend
                 '''
+            }
+        }
+
+        stage('Push Azure release to Docker Hub') {
+            when { expression { params.DEPLOY_AZURE } }
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-aymen',
+                    usernameVariable: 'REGISTRY_USER', passwordVariable: 'REGISTRY_TOKEN')]) {
+                    sh 'bash infra/azure/push.sh'
+                }
+            }
+        }
+
+        stage('Provision Azure and deploy K3s') {
+            when { expression { params.DEPLOY_AZURE } }
+            steps {
+                withCredentials([
+                    usernamePassword(credentialsId: 'smartcampus-azure-sp',
+                        usernameVariable: 'ARM_CLIENT_ID', passwordVariable: 'ARM_CLIENT_SECRET'),
+                    string(credentialsId: 'smartcampus-azure-tenant', variable: 'ARM_TENANT_ID'),
+                    string(credentialsId: 'smartcampus-azure-subscription', variable: 'ARM_SUBSCRIPTION_ID'),
+                    file(credentialsId: 'smartcampus-azure-settings', variable: 'AZURE_SETTINGS'),
+                    sshUserPrivateKey(credentialsId: 'smartcampus-azure-ssh', keyFileVariable: 'AZURE_SSH_KEY'),
+                    file(credentialsId: 'smartcampus-azure-vault', variable: 'AZURE_VAULT'),
+                    string(credentialsId: 'smartcampus-azure-vault-password', variable: 'AZURE_VAULT_PASSWORD')
+                ]) {
+                    sh '''
+                        set +x
+                        set -eu
+                        set -a
+                        . "$AZURE_SETTINGS"
+                        set +a
+                        bash infra/azure/provision.sh
+                        bash infra/azure/deploy.sh
+                        terraform -chdir=infra/terraform/azure output -raw app_url > azure-url.txt
+                    '''
+                }
+            }
+        }
+
+        stage('Verify Azure HTTPS reservation') {
+            when { expression { params.DEPLOY_AZURE } }
+            steps {
+                withCredentials([string(credentialsId: 'smartcampus-azure-demo-password',
+                    variable: 'SMARTCAMPUS_SMOKE_PASSWORD')]) {
+                    sh '''
+                        set +x
+                        set -eu
+                        export SMARTCAMPUS_ORIGIN="$(cat azure-url.txt)"
+                        python3 infra/minikube/smoke.py "$SMARTCAMPUS_ORIGIN" "$IMAGE_TAG" > azure-verification.json
+                        cat azure-verification.json
+                    '''
+                }
+                archiveArtifacts artifacts: 'azure-url.txt,azure-verification.json'
             }
         }
 
@@ -113,7 +172,7 @@ pipeline {
         stage('Publish versioned images') {
             when {
                 expression {
-                    params.PUBLISH_IMAGES &&
+                    !params.DEPLOY_AZURE && params.PUBLISH_IMAGES &&
                         (params.DEPLOY_APPLICATION || env.GIT_BRANCH in ['origin/main', 'main'])
                 }
             }
@@ -127,7 +186,7 @@ pipeline {
 
         stage('Update Docker Hub main tags') {
             when {
-                expression { params.PUBLISH_IMAGES && env.GIT_BRANCH in ['origin/main', 'main'] }
+                expression { !params.DEPLOY_AZURE && params.PUBLISH_IMAGES && env.GIT_BRANCH in ['origin/main', 'main'] }
             }
             steps {
                 withCredentials([usernamePassword(credentialsId: 'dockerhub-aymen',

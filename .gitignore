@@ -42,15 +42,11 @@ crash.log
 **/vault-password.txt
 *.retry
 
-# Generated Terraform outputs for Ansible
-infra/ansible/terraform_vars.json
-
 # Local backup files
 *.bak
-
-# Additional Terraform plans
-infra/terraform/driftplan
 
 # Local Kubernetes release configuration and evidence.
 /.smartcampus-release/
 /minikube-verification.json
+/azure-url.txt
+/azure-verification.json

@@ -50,7 +50,7 @@ docker compose --env-file .env.delivery -f docker-compose.delivery.yml down
 Livraison   Navigateur :3001 → Nginx / React → /api → Spring Boot → MySQL
 CI          Push sur main → webhook GitHub → ngrok → Jenkins → Docker Hub
 Kubernetes  Port-forward → Service ClusterIP → 3 pods Spring Boot → MySQL + PVC
-Terraform   Provider Docker → nginx:alpine → 2 conteneurs de démonstration
+Azure       Jenkins → Docker Hub → K3s sur une VM Azure → HTTPS
 ```
 
 | Mode | Usage | Accès |
@@ -59,7 +59,6 @@ Terraform   Provider Docker → nginx:alpine → 2 conteneurs de démonstration
 | Développement | Modifier le code et exécuter Spring Boot et Vite localement | [Vite 3000](http://localhost:3000) · [API 8081](http://localhost:8081/health) · MySQL 3307 |
 | Jenkins local | Démontrer la CI et recevoir les notifications GitHub | [Jenkins 8080](http://localhost:8080) |
 | Minikube | Démontrer le déploiement du backend et de MySQL, les sondes, la mise à l’échelle et le rollback | [Santé de l’API 8080](http://localhost:8080/health) après le port-forward |
-| Laboratoire Terraform | Créer deux conteneurs Nginx avec le même module | [front 8081](http://localhost:8081) · [demo 8083](http://localhost:8083) |
 
 En livraison, Nginx sert les fichiers React et relaie `/api/` vers le service `api:8080`. L’API et MySQL communiquent sur le réseau Compose. Les modes développement et livraison ont chacun leur base et leur volume. Garder `-v` hors des commandes `down` pour conserver ces volumes. Les fichiers `.env`, `.env.delivery`, `frontend/.env.local` et les secrets Kubernetes restent locaux.
 
@@ -113,6 +112,28 @@ Le [Jenkinsfile](Jenkinsfile) récupère le code, lance les tests Maven avec H2,
 Le tunnel filtre les requêtes vers `POST /github-webhook/`. Le tableau de bord est accessible localement. Le webhook pointe vers un seul Jenkins de l’équipe. Si ce Jenkins ou ngrok était arrêté lors d’un push, utiliser **Redeliver** dans GitHub ou relancer le job manuellement. Le [conteneur Jenkins](infra/jenkins/Dockerfile) accède au moteur Docker local via le socket monté. Réserver ce Jenkins aux jobs de confiance de l’équipe.
 
 </details>
+
+## Livraison Azure sur K3s
+
+Le job de livraison Azure utilise le `Jenkinsfile` de `main`. Avec `DEPLOY_AZURE` activé, il lance les tests, publie les deux images `sha-…` directement sur Docker Hub, applique Terraform et exécute Ansible. K3s récupère les images sur la VM. Après le déploiement, Jenkins archive `azure-url.txt` et le résultat de la réservation dans `azure-verification.json`.
+
+Le dossier [infra/terraform/azure](infra/terraform/azure) contient la VM et le réseau. Créer une fois le groupe `rg-smartcampus`, un compte Storage avec le conteneur privé `tfstate` et le principal de service dédié. Donner au principal le rôle Contributor sur ce groupe et Storage Blob Data Contributor sur le conteneur. Préparer les fournisseurs Azure Compute, Network et Storage dans l’abonnement. Terraform conserve son état dans Azure Blob Storage.
+
+Configurer les credentials suivants dans Jenkins.
+
+| Identifiant | Type | Contenu |
+| --- | --- | --- |
+| `dockerhub-aymen` | Username with password | Compte Docker Hub autorisé à publier |
+| `smartcampus-azure-sp` | Username with password | Client ID et secret du principal de service |
+| `smartcampus-azure-tenant` | Secret text | ID du tenant |
+| `smartcampus-azure-subscription` | Secret text | ID de l’abonnement |
+| `smartcampus-azure-settings` | Secret file | Variables shell `AZURE_STATE_STORAGE`, `TF_VAR_rg_name`, `TF_VAR_dns_label`, `TF_VAR_location`, `TF_VAR_vm_size` et `K3S_VERSION` |
+| `smartcampus-azure-ssh` | SSH Username with private key | Clé du compte `scdeploy`, distincte des accès Git |
+| `smartcampus-azure-vault` | Secret file | YAML Vault avec `db_password`, `mysql_root_password`, `jwt_secret` et `demo_password` |
+| `smartcampus-azure-vault-password` | Secret text | Mot de passe du fichier Vault |
+| `smartcampus-azure-demo-password` | Secret text | Même valeur que `demo_password`, utilisée par le test |
+
+L’adresse Azure est le seul point d’accès public à l’application. Traefik demande un certificat Let’s Encrypt. Nginx sert React et relaie `/api/` vers Spring Boot. MySQL utilise un PVC K3s et son port reste interne. Terraform autorise SSH depuis l’adresse publique de Jenkins. Ansible vérifie la clé d’hôte via Azure avant d’utiliser SSH. Garder les secrets de base stables entre deux livraisons.
 
 ## Livraison intégrée sur Minikube
 
@@ -192,41 +213,6 @@ kubectl rollout status deployment/smartcampus -n smartcampus --timeout=300s
 `minikube stop` arrête le cluster en conservant ses données. Le déploiement Kubernetes se fait avec `kubectl`. Le job de livraison intégrée utilise un profil Minikube séparé.
 
 </details>
-
-## Terraform · laboratoire Docker local
-
-Le TP 6 est versionné dans [infra/terraform](infra/terraform) et suivi dans [SC-26](https://aymanehajry4.atlassian.net/browse/SC-26). Le provider Docker utilise une image `nginx:alpine` et le même module `web` pour les conteneurs `front` et `demo`. Les deux servent la page Nginx de démonstration. L’état du TP est local. S3 a été étudié dans le rapport.
-
-Avec Terraform 1.10+ et Docker Desktop, libérer 8081 si le backend de développement l’utilise, puis exécuter les commandes suivantes.
-
-```powershell
-cd infra/terraform
-terraform init
-terraform fmt -check -recursive
-terraform validate
-terraform plan -out=tfplan
-terraform apply tfplan
-terraform output
-terraform state list
-```
-
-Ouvrir [front sur 8081](http://localhost:8081) et [demo sur 8083](http://localhost:8083). Le test du TP a déplacé `demo` de 8082 à 8083 sans remplacer `front`. Le plan suivant a affiché `No changes`. Pour arrêter le laboratoire, vérifier `terraform plan -destroy` puis lancer `terraform destroy`.
-
-Les fichiers HCL et `.terraform.lock.hcl` sont versionnés. Git ignore les fichiers d’état, les plans sauvegardés et les variables locales.
-
-## Ansible · livraison locale (TP 7)
-
-Le [playbook](infra/ansible/site.yml) déploie les images de livraison avec Docker Compose sur le réseau créé par Terraform. Il utilise un fichier chiffré avec Ansible Vault et vérifie le frontend par HTTP.
-
-Depuis WSL, créer le réseau avec Terraform (`terraform apply -target=docker_network.smartcampus_delivery` dans `infra/terraform` après `terraform init`, avec `TF_VAR_docker_host=unix:///var/run/docker.sock` pour Docker Desktop). Fournir en privé le fichier `infra/ansible/secrets/delivery.env.vault` et son mot de passe, puis lancer `bash infra/deploy.sh` depuis la racine du dépôt.
-
-Pour reproduire la connexion Jenkins au réseau Docker du TP7, lancer Jenkins avec le fichier supplémentaire après avoir créé le réseau.
-
-```powershell
-docker compose -f docker-compose.yml -f docker-compose.ansible.yml up -d --build
-```
-
-Le script `infra/deploy.sh` reste disponible pour le TP7. Le job Jenkins de livraison utilise désormais le playbook Minikube. Le lancement de développement conserve `docker compose up -d`.
 
 ## Tester et contribuer
 
