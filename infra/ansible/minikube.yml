@@ -1,0 +1,49 @@
+---
+- name: Déployer SmartCampus dans Minikube
+  hosts: localhost
+  connection: local
+  gather_facts: false
+
+  tasks:
+    - name: Vérifier les entrées du déploiement
+      ansible.builtin.assert:
+        that:
+          - release_namespace == 'smartcampus'
+          - mysql_claim == 'smartcampus-mysql'
+          - release_tag is match('^sha-[0-9a-f]{12}$')
+          - release_repository is match('^[a-z0-9./_-]+$')
+          - vault_file | length > 0
+
+    - name: Charger les secrets chiffrés
+      ansible.builtin.include_vars:
+        file: "{{ vault_file }}"
+        name: release_secrets
+      no_log: true
+
+    - name: Appliquer la configuration et les secrets Kubernetes
+      ansible.builtin.command:
+        argv: [kubectl, -n, "{{ release_namespace }}", apply, --server-side, --field-manager=smartcampus-release, -f, "-"]
+        stdin: "{{ lookup('ansible.builtin.template', 'templates/minikube-config.yml.j2') }}"
+      no_log: true
+      changed_when: false
+
+    - name: Mettre à jour les images frontend et backend et déployer
+      ansible.builtin.command:
+        argv:
+          - bash
+          - "{{ playbook_dir }}/../../infra/minikube/render.sh"
+          - "{{ release_repository }}"
+          - "{{ release_tag }}"
+          - "{{ release_namespace }}"
+          - "{{ mysql_claim }}"
+      register: app_deploy
+      changed_when: "'configured' in app_deploy.stdout or 'created' in app_deploy.stdout"
+
+    - name: Attendre le déploiement
+      ansible.builtin.command:
+        argv: [kubectl, -n, "{{ release_namespace }}", rollout, status, "{{ item }}", --timeout=300s]
+      loop:
+        - statefulset/mysql
+        - deployment/smartcampus
+        - deployment/smartcampus-frontend
+      changed_when: false

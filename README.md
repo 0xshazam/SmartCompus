@@ -98,7 +98,7 @@ Ouvrir [localhost:3000](http://localhost:3000). Le profil `dev` initialise les c
 
 ## Jenkins et publication des images
 
-Avec `NGROK_AUTHTOKEN` renseigné dans `.env`, `docker compose up -d` lance MySQL, Jenkins et ngrok. Le webhook GitHub vise `https://<domaine-ngrok>/github-webhook/`. Le job suit `main` et vérifie une mise à jour après la fusion.
+Avec `NGROK_AUTHTOKEN` renseigné dans `.env`, `docker compose up -d` lance MySQL, Jenkins et ngrok. Le webhook GitHub vise `https://<domaine-ngrok>/github-webhook/`. Le job teste `main` après un push. Activer `DEPLOY_APPLICATION` pour une livraison complète.
 
 Le [Jenkinsfile](Jenkinsfile) récupère le code, lance les tests Maven avec H2, produit le JAR et le dossier `dist/`, archive les artefacts et les utilise pour construire les images Docker. Les résultats JUnit sont archivés. La publication sur Docker Hub s’exécute sur `main` lorsque `PUBLISH_IMAGES` est activé.
 
@@ -114,7 +114,45 @@ Le tunnel filtre les requêtes vers `POST /github-webhook/`. Le tableau de bord 
 
 </details>
 
-## Kubernetes · backend et MySQL
+## Livraison intégrée sur Minikube
+
+Pour la démonstration, le job Jenkins teste le code, publie les deux images du commit et déploie SmartCampus dans le profil `smartcampus-release`. Terraform crée le namespace et le PVC utilisé par MySQL. Ansible charge les secrets Vault, applique les manifestes Kubernetes et attend les déploiements. Jenkins vérifie ensuite une réservation de bout en bout via le frontend.
+
+### Préparer une fois
+
+Depuis la racine du dépôt avec Docker Desktop démarré, créer un profil Minikube dédié et générer le kubeconfig utilisé par le conteneur Jenkins.
+
+```powershell
+minikube start -p smartcampus-release --driver=docker --kubernetes-version=v1.34.0 --cpus=2 --memory=3072 --keep-context
+New-Item -ItemType Directory -Force .smartcampus-release | Out-Null
+.\infra\minikube\export-kubeconfig.ps1 -Destination .smartcampus-release\kubeconfig
+$env:SMARTCAMPUS_KUBE_CONFIG = (Resolve-Path .smartcampus-release\kubeconfig).Path
+docker compose -f docker-compose.yml -f docker-compose.minikube.yml up -d --build jenkins
+```
+
+Dans Jenkins, ajouter les credentials suivants au job utilisant le `Jenkinsfile`.
+
+| Identifiant | Type | Contenu |
+| --- | --- | --- |
+| `dockerhub-aymen` | Username with password | Compte autorisé dans `dgexter/smartcampus` et son token |
+| `smartcampus-minikube-vault` | Secret file | YAML chiffré par Ansible Vault, avec `db_password`, `mysql_root_password`, `jwt_secret` (64 caractères ASCII minimum) et `demo_password` |
+| `smartcampus-minikube-vault-password` | Secret text | Mot de passe de ce fichier Vault |
+| `smartcampus-demo-password` | Secret text | Même valeur que `demo_password` pour le test de réservation |
+
+Les mots de passe de la base et des comptes de démonstration sont conservés sur le volume. Garder leurs valeurs pour les livraisons suivantes. Le volume `jenkins_home` conserve l’état Terraform. Après un redémarrage du cluster, régénérer le kubeconfig si l’accès a changé.
+
+### Lancer et vérifier
+
+Lancer **Build with Parameters** avec `PUBLISH_IMAGES` et `DEPLOY_APPLICATION` cochés. Le build archive `minikube-verification.json` après avoir créé, approuvé et annulé une réservation de test.
+
+```powershell
+kubectl --context smartcampus-release -n smartcampus get pods,pvc
+kubectl --context smartcampus-release -n smartcampus port-forward service/smartcampus-frontend 3001:80
+```
+
+Ouvrir [localhost:3001](http://localhost:3001). Libérer le port 3001 si la livraison Compose est déjà lancée. Les adresses de démonstration sont les mêmes que pour Compose et le mot de passe est celui défini dans Vault. `/api/health` affiche le tag de la version en cours. Pour ranger la démonstration, arrêter le port-forward puis utiliser `minikube stop -p smartcampus-release`, ce qui conserve ses données.
+
+## Kubernetes · TP initial (backend et MySQL)
 
 Ce mode déploie trois répliques de Spring Boot et un StatefulSet MySQL avec un volume persistant. Le Service ClusterIP cible les pods prêts. Le frontend se teste en mode livraison ou développement et le jeu de démonstration est désactivé dans le cluster.
 
@@ -151,7 +189,7 @@ kubectl rollout undo deployment/smartcampus -n smartcampus
 kubectl rollout status deployment/smartcampus -n smartcampus --timeout=300s
 ```
 
-`minikube stop` arrête le cluster en conservant ses données. Le déploiement Kubernetes se fait avec `kubectl`. La promotion automatique depuis Jenkins est suivie dans [SC-24](https://aymanehajry4.atlassian.net/browse/SC-24).
+`minikube stop` arrête le cluster en conservant ses données. Le déploiement Kubernetes se fait avec `kubectl`. Le job de livraison intégrée utilise un profil Minikube séparé.
 
 </details>
 
@@ -182,13 +220,13 @@ Le [playbook](infra/ansible/site.yml) déploie les images de livraison avec Dock
 
 Depuis WSL, créer le réseau avec Terraform (`terraform apply -target=docker_network.smartcampus_delivery` dans `infra/terraform` après `terraform init`, avec `TF_VAR_docker_host=unix:///var/run/docker.sock` pour Docker Desktop). Fournir en privé le fichier `infra/ansible/secrets/delivery.env.vault` et son mot de passe, puis lancer `bash infra/deploy.sh` depuis la racine du dépôt.
 
-Pour activer le déploiement depuis Jenkins, démarrer Jenkins avec le fichier supplémentaire après avoir créé le réseau.
+Pour reproduire la connexion Jenkins au réseau Docker du TP7, lancer Jenkins avec le fichier supplémentaire après avoir créé le réseau.
 
 ```powershell
 docker compose -f docker-compose.yml -f docker-compose.ansible.yml up -d --build
 ```
 
-Renseigner dans le job le credential `smartcampus-vault-password` et fournir le fichier Vault chiffré dans le workspace. Sur `main`, activer `PUBLISH_IMAGES` et `DEPLOY_APPLICATION`. Ce dernier est désactivé par défaut. Le lancement de développement continue d’utiliser `docker compose up -d`.
+Le script `infra/deploy.sh` reste disponible pour le TP7. Le job Jenkins de livraison utilise désormais le playbook Minikube. Le lancement de développement conserve `docker compose up -d`.
 
 ## Tester et contribuer
 

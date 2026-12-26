@@ -50,3 +50,7 @@ infra/ansible/terraform_vars.json
 
 # Additional Terraform plans
 infra/terraform/driftplan
+
+# Local Kubernetes release configuration and evidence.
+/.smartcampus-release/
+/minikube-verification.json

@@ -1,0 +1,20 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smartcampus
+spec:
+  # One replica runs the demo seed and schema initialization.
+  replicas: 1
+  strategy:
+    type: Recreate
+    rollingUpdate: null
+  template:
+    spec:
+      containers:
+        - name: smartcampus
+          env:
+            - name: DEV_SEED_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: smartcampus-secrets
+                  key: DEV_SEED_PASSWORD

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repository=$1
+tag=$2
+namespace=$3
+claim=$4
+root=$(cd "$(dirname "$0")/../.." && pwd)
+
+# Render from a fresh copy so the workspace and Git manifests stay untouched.
+staging=$(mktemp -d)
+trap 'rm -rf "$staging"' EXIT
+cp "$root/k8s/kustomization.yaml" "$root/k8s/deployment.yaml" "$root/k8s/service.yaml" "$root/k8s/mysql.yaml" "$staging/"
+mkdir -p "$staging/release"
+cp "$root"/k8s/release/*.yaml "$staging/release/"
+cd "$staging/release"
+cat > kustomization.yaml <<EOF
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: $namespace
+resources:
+  - ..
+  - frontend.yaml
+patches:
+  - path: backend.yaml
+  - path: mysql-storage.yaml
+    target:
+      kind: StatefulSet
+      name: mysql
+  - target:
+      kind: StatefulSet
+      name: mysql
+    patch: |-
+      - op: replace
+        path: /spec/template/spec/volumes/0/persistentVolumeClaim/claimName
+        value: $claim
+images:
+  - name: docker.io/dgexter/smartcampus
+    newName: $repository
+    newTag: backend-$tag
+  - name: smartcampus-frontend
+    newName: $repository
+    newTag: frontend-$tag
+EOF
+kubectl apply --server-side --field-manager=smartcampus-release -k .

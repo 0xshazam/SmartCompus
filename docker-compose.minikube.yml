@@ -1,0 +1,15 @@
+# Pour le job de livraison sur le profil Minikube smartcampus-release.
+services:
+  jenkins:
+    networks:
+      - smartcampus-minikube-network
+    volumes:
+      - type: bind
+        source: ${SMARTCAMPUS_KUBE_CONFIG:?Préparer le kubeconfig de Jenkins}
+        target: /run/smartcampus/kubeconfig
+        read_only: true
+
+networks:
+  smartcampus-minikube-network:
+    name: smartcampus-release
+    external: true

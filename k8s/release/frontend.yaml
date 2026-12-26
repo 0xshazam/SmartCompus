@@ -1,0 +1,53 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+spec:
+  selector:
+    app: smartcampus
+  ports:
+    - port: 8080
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: smartcampus-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: smartcampus-frontend
+  template:
+    metadata:
+      labels:
+        app: smartcampus-frontend
+    spec:
+      containers:
+        - name: frontend
+          image: smartcampus-frontend
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 96Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: smartcampus-frontend
+spec:
+  selector:
+    app: smartcampus-frontend
+  ports:
+    - port: 80
+      targetPort: http

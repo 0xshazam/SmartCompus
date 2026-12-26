@@ -1,8 +1,21 @@
 FROM docker:28.3.3-cli AS docker-cli
+FROM hashicorp/terraform:1.15.1 AS terraform-cli
 
 FROM jenkins/jenkins:2.580.1-jdk21
 
 USER root
+
+# Outils de livraison Kubernetes
+COPY --from=terraform-cli /bin/terraform /usr/local/bin/terraform
+ARG KUBECTL_VERSION=v1.34.0
+ARG TARGETARCH
+RUN set -eu; \
+    url="https://dl.k8s.io/release/$KUBECTL_VERSION/bin/linux/$TARGETARCH/kubectl"; \
+    curl -fsSL "$url" -o /tmp/kubectl; \
+    curl -fsSL "$url.sha256" -o /tmp/kubectl.sha256; \
+    printf '%s  /tmp/kubectl\n' "$(cat /tmp/kubectl.sha256)" | sha256sum -c -; \
+    install -m 0755 /tmp/kubectl /usr/local/bin/kubectl; \
+    rm -f /tmp/kubectl /tmp/kubectl.sha256
 
 # Docker CLI
 COPY --from=docker-cli /usr/local/bin/docker /usr/local/bin/docker
