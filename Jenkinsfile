@@ -9,6 +9,7 @@ pipeline {
 
     parameters {
         booleanParam(name: 'PUBLISH_IMAGES', defaultValue: true, description: 'Publier les images sur Docker Hub.')
+        string(name: 'AZURE_RELEASE_COMMIT', defaultValue: '', description: 'Commit déjà publié pour redéployer les mêmes sources applicatives.')
         booleanParam(name: 'DEPLOY_AZURE', defaultValue: false, description: 'Publier et déployer SmartCampus sur Azure K3s.')
         booleanParam(name: 'DEPLOY_APPLICATION', defaultValue: false, description: 'Déployer et vérifier SmartCampus dans Minikube.')
     }
@@ -60,9 +61,23 @@ pipeline {
         stage('Push Azure release to Docker Hub') {
             when { expression { params.DEPLOY_AZURE } }
             steps {
-                withCredentials([usernamePassword(credentialsId: 'dockerhub-aymen',
-                    usernameVariable: 'REGISTRY_USER', passwordVariable: 'REGISTRY_TOKEN')]) {
-                    sh 'bash infra/azure/push.sh'
+                script {
+                    def publishedCommit = params.AZURE_RELEASE_COMMIT?.trim()
+                    if (publishedCommit) {
+                        if (!(publishedCommit ==~ /[a-f0-9]{12}/)) {
+                            error('Saisir les 12 premiers caractères du commit publié.')
+                        }
+                        withEnv(["AZURE_RELEASE_COMMIT=${publishedCommit}"]) {
+                            sh 'git merge-base --is-ancestor "$AZURE_RELEASE_COMMIT" HEAD && git diff --quiet "$AZURE_RELEASE_COMMIT" HEAD -- backend frontend'
+                        }
+                        env.IMAGE_TAG = 'sha-' + publishedCommit
+                        sh 'python3 infra/azure/registry-digests.py'
+                    } else {
+                        withCredentials([usernamePassword(credentialsId: 'dockerhub-aymen',
+                            usernameVariable: 'REGISTRY_USER', passwordVariable: 'REGISTRY_TOKEN')]) {
+                            sh 'bash infra/azure/push.sh'
+                        }
+                    }
                 }
             }
         }

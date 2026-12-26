@@ -34,7 +34,7 @@ for component in backend frontend; do
     docker buildx build --platform linux/amd64 --output "type=oci,dest=$archive" \
         --label "org.opencontainers.image.revision=$GIT_COMMIT" \
         --tag "$image" "$component"
-    timeout 360 "$regctl" image import "$image" "$archive"
+    timeout 1200 "$regctl" image import "$image" "$archive"
     digest=$("$regctl" image digest "$image")
     printf '{"containerimage.digest":"%s"}\n' "$digest" > "azure-$component-image.json"
     rm -f "$archive"
