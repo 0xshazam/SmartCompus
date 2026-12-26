@@ -117,7 +117,7 @@ Le tunnel filtre les requêtes vers `POST /github-webhook/`. Le tableau de bord 
 
 Le job de livraison Azure utilise le `Jenkinsfile` de `main`. Avec `DEPLOY_AZURE` activé, il lance les tests, publie les deux images `sha-…` directement sur Docker Hub, applique Terraform et exécute Ansible. K3s récupère les images sur la VM. Après le déploiement, Jenkins archive `azure-url.txt` et le résultat de la réservation dans `azure-verification.json`.
 
-Le dossier [infra/terraform/azure](infra/terraform/azure) contient la VM et le réseau. Créer une fois le groupe `rg-smartcampus`, un compte Storage avec le conteneur privé `tfstate` et le principal de service dédié. Donner au principal le rôle Contributor sur ce groupe et Storage Blob Data Contributor sur le conteneur. Préparer les fournisseurs Azure Compute, Network et Storage dans l’abonnement. Terraform conserve son état dans Azure Blob Storage.
+Le dossier [infra/terraform/azure](infra/terraform/azure) contient la VM et le réseau. Créer une fois deux groupes. `rg-smartcampus-tfstate` contient le compte Storage et le conteneur privé `tfstate`. `rg-smartcampus` accueille la VM et le réseau. Donner au principal de service le rôle Contributor sur le groupe applicatif et Storage Blob Data Contributor sur le seul conteneur d’état. Préparer les fournisseurs Azure Compute, Network et Storage dans l’abonnement. Terraform conserve son état dans Azure Blob Storage.
 
 
 Sur PowerShell 7, `./infra/azure/bootstrap.ps1` prépare le groupe, le stockage et le principal dans l’abonnement actif. Les deux fichiers générés dans `.smartcampus-release/azure` restent locaux. Utiliser `sp.json` pour les credentials d’identité Jenkins, puis supprimer cette copie du secret.
@@ -130,7 +130,7 @@ Configurer les credentials suivants dans Jenkins.
 | `smartcampus-azure-sp` | Username with password | Client ID et secret du principal de service |
 | `smartcampus-azure-tenant` | Secret text | ID du tenant |
 | `smartcampus-azure-subscription` | Secret text | ID de l’abonnement |
-| `smartcampus-azure-settings` | Secret file | Variables shell `AZURE_STATE_STORAGE`, `TF_VAR_rg_name`, `TF_VAR_dns_label`, `TF_VAR_location`, `TF_VAR_vm_size` et `K3S_VERSION` |
+| `smartcampus-azure-settings` | Secret file | Variables shell `AZURE_STATE_RESOURCE_GROUP`, `AZURE_STATE_STORAGE`, `TF_VAR_rg_name`, `TF_VAR_dns_label`, `TF_VAR_location`, `TF_VAR_vm_size` et `K3S_VERSION` |
 | `smartcampus-azure-ssh` | SSH Username with private key | Clé du compte `scdeploy`, distincte des accès Git |
 | `smartcampus-azure-vault` | Secret file | YAML Vault avec `db_password`, `mysql_root_password`, `jwt_secret` et `demo_password` |
 | `smartcampus-azure-vault-password` | Secret text | Mot de passe du fichier Vault |

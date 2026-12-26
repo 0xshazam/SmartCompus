@@ -11,15 +11,18 @@ $subscription = $account.id
 $hash = [Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($subscription))
 $suffix = [Convert]::ToHexString($hash).Substring(0, 8).ToLowerInvariant()
 $group = 'rg-smartcampus'
+$stateGroup = 'rg-smartcampus-tfstate'
 $storage = "stsc${suffix}state"
 $scope = "/subscriptions/$subscription/resourceGroups/$group"
-$containerScope = "$scope/providers/Microsoft.Storage/storageAccounts/$storage/blobServices/default/containers/tfstate"
+$stateScope = "/subscriptions/$subscription/resourceGroups/$stateGroup"
+$containerScope = "$stateScope/providers/Microsoft.Storage/storageAccounts/$storage/blobServices/default/containers/tfstate"
 $local = Join-Path $PSScriptRoot '../../.smartcampus-release/azure'
 New-Item -ItemType Directory -Path $local -Force | Out-Null
 $local = (Resolve-Path -LiteralPath $local).Path
 
 az group create --name $group --location $Location --tags project=smartcampus purpose=soutenance --output none
-az storage account create --name $storage --resource-group $group --location $Location --sku Standard_LRS --allow-blob-public-access false --min-tls-version TLS1_2 --output none
+az group create --name $stateGroup --location $Location --tags project=smartcampus purpose=terraform-state --output none
+az storage account create --name $storage --resource-group $stateGroup --location $Location --sku Standard_LRS --allow-blob-public-access false --min-tls-version TLS1_2 --output none
 
 # Use the current Azure principal's control-plane authorization to create the container.
 az rest --method put --uri "https://management.azure.com${containerScope}?api-version=2025-01-01" --body '{"properties":{"publicAccess":"None"}}' --output none
@@ -50,6 +53,7 @@ foreach ($name in 'Microsoft.Compute','Microsoft.Network','Microsoft.Storage') {
 }
 
 @(
+    "AZURE_STATE_RESOURCE_GROUP=$stateGroup"
     "AZURE_STATE_STORAGE=$storage"
     "TF_VAR_rg_name=$group"
     "TF_VAR_dns_label=smartcampus-$suffix"
@@ -58,4 +62,4 @@ foreach ($name in 'Microsoft.Compute','Microsoft.Network','Microsoft.Storage') {
     "K3S_VERSION=v1.34.3+k3s1"
 ) | Set-Content -LiteralPath (Join-Path $local 'settings.env') -Encoding utf8NoBOM
 
-Write-Output 'SmartCampus resource group, state container and Jenkins service principal are ready.'
+Write-Output 'SmartCampus application group, separate state group and Jenkins service principal are ready.'

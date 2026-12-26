@@ -11,7 +11,7 @@ export TF_VAR_ssh_public_key
 TF_VAR_ssh_public_key=$(ssh-keygen -y -f "$AZURE_SSH_KEY")
 
 terraform -chdir="$stack" init -input=false -lockfile=readonly -reconfigure \
-    -backend-config="resource_group_name=$TF_VAR_rg_name" \
+    -backend-config="resource_group_name=$AZURE_STATE_RESOURCE_GROUP" \
     -backend-config="storage_account_name=$AZURE_STATE_STORAGE" \
     -backend-config=container_name=tfstate \
     -backend-config=key=smartcampus.azure.tfstate
