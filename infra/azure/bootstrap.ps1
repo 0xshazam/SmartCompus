@@ -1,7 +1,7 @@
 # Run once from a signed-in Azure CLI session with permissions to assign roles.
 param(
     [string]$Location = 'spaincentral',
-    [string]$VmSize = 'Standard_B2s'
+    [string]$VmSize = 'Standard_B2s_v2'
 )
 
 $ErrorActionPreference = 'Stop'
