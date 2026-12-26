@@ -99,7 +99,12 @@ pipeline {
                         set +x
                         set -eu
                         set -a
-                        . "$AZURE_SETTINGS"
+                        settings_file=$(mktemp)
+                        trap 'rm -f "$settings_file"' EXIT
+                        tr -d '\r' < "$AZURE_SETTINGS" > "$settings_file"
+                        . "$settings_file"
+                        rm -f "$settings_file"
+                        trap - EXIT
                         set +a
                         bash infra/azure/provision.sh
                         bash infra/azure/deploy.sh
