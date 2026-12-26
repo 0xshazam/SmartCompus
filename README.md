@@ -116,7 +116,7 @@ Le tunnel filtre les requêtes vers `POST /github-webhook/`. Le tableau de bord 
 
 ## Livraison intégrée sur Minikube
 
-Pour la démonstration, le job Jenkins teste le code, publie les deux images du commit et déploie SmartCampus dans le profil `smartcampus-release`. Terraform crée le namespace et le PVC utilisé par MySQL. Ansible charge les secrets Vault, applique les manifestes Kubernetes et attend les déploiements. Jenkins vérifie ensuite une réservation de bout en bout via le frontend.
+Pour la démonstration, le job Jenkins teste le code, construit les deux images du commit et les charge dans Minikube avant de déployer SmartCampus dans le profil `smartcampus-release`. Terraform crée le namespace et le PVC utilisé par MySQL. Ansible charge les secrets Vault, applique les manifestes Kubernetes et attend les déploiements. Jenkins vérifie ensuite une réservation de bout en bout via le frontend.
 
 ### Préparer une fois
 
@@ -143,7 +143,7 @@ Les mots de passe de la base et des comptes de démonstration sont conservés su
 
 ### Lancer et vérifier
 
-Lancer **Build with Parameters** avec `PUBLISH_IMAGES` et `DEPLOY_APPLICATION` cochés. Le build archive `minikube-verification.json` après avoir créé, approuvé et annulé une réservation de test.
+Lancer **Build with Parameters** avec `DEPLOY_APPLICATION` coché. Laisser `PUBLISH_IMAGES` décoché pour la démonstration sur Minikube. Le job charge les deux images de ce build dans le cluster. Cocher `PUBLISH_IMAGES` si la livraison doit aussi être publiée sur Docker Hub. Le build archive `minikube-verification.json` après avoir créé, approuvé et annulé une réservation de test.
 
 ```powershell
 kubectl --context smartcampus-release -n smartcampus get pods,pvc

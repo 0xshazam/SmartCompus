@@ -12,6 +12,7 @@ spec:
     spec:
       containers:
         - name: smartcampus
+          imagePullPolicy: IfNotPresent
           env:
             - name: DEV_SEED_PASSWORD
               valueFrom:

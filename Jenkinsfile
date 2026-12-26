@@ -26,9 +26,6 @@ pipeline {
                     env.GIT_COMMIT = revision.GIT_COMMIT
                     env.GIT_BRANCH = revision.GIT_BRANCH
                     env.IMAGE_TAG = 'sha-' + revision.GIT_COMMIT.take(12)
-                    if (params.DEPLOY_APPLICATION && !params.PUBLISH_IMAGES) {
-                        error('Activer PUBLISH_IMAGES pour que Minikube puisse récupérer la version construite.')
-                    }
                 }
             }
         }
@@ -55,18 +52,10 @@ pipeline {
             }
         }
 
-        stage('Publish versioned images') {
-            when {
-                expression {
-                    params.PUBLISH_IMAGES &&
-                        (params.DEPLOY_APPLICATION || env.GIT_BRANCH in ['origin/main', 'main'])
-                }
-            }
+        stage('Load images into Minikube') {
+            when { expression { params.DEPLOY_APPLICATION } }
             steps {
-                withCredentials([usernamePassword(credentialsId: 'dockerhub-aymen',
-                    usernameVariable: 'REGISTRY_USER', passwordVariable: 'REGISTRY_TOKEN')]) {
-                    sh 'bash infra/minikube/publish.sh versioned'
-                }
+                sh 'bash infra/minikube/load-images.sh "$IMAGE_REPO" "$IMAGE_TAG"'
             }
         }
 
@@ -117,6 +106,21 @@ pipeline {
                     sh 'bash infra/minikube/verify.sh "$IMAGE_REPO" "$IMAGE_TAG"'
                 }
                 archiveArtifacts artifacts: 'minikube-verification.json'
+            }
+        }
+
+        stage('Publish versioned images') {
+            when {
+                expression {
+                    params.PUBLISH_IMAGES &&
+                        (params.DEPLOY_APPLICATION || env.GIT_BRANCH in ['origin/main', 'main'])
+                }
+            }
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-aymen',
+                    usernameVariable: 'REGISTRY_USER', passwordVariable: 'REGISTRY_TOKEN')]) {
+                    sh 'bash infra/minikube/publish.sh versioned'
+                }
             }
         }
 
