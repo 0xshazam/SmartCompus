@@ -61,8 +61,7 @@
       ansible.builtin.command:
         argv: [/usr/local/bin/kubectl, apply, --server-side, --field-manager=smartcampus-azure, -f, "-"]
         stdin: "{{ lookup('ansible.builtin.template', 'templates/azure-traefik.yml.j2') }}"
-      register: traefik_config
-      changed_when: "'serverside-applied' in traefik_config.stdout"
+      changed_when: false
 
     - name: Préparer le namespace et le stockage MySQL
       ansible.builtin.command:
@@ -121,12 +120,17 @@
 
     - name: Vérifier les images en cours d’exécution
       ansible.builtin.command:
-        argv: [/usr/local/bin/kubectl, -n, "{{ release_namespace }}", get, deployment/smartcampus, deployment/smartcampus-frontend, "-o=jsonpath={range .items[*]}{.spec.template.spec.containers[0].image}{'\n'}{end}"]
+        argv:
+          - /usr/local/bin/kubectl
+          - "-n"
+          - "{{ release_namespace }}"
+          - get
+          - deployment
+          - "{{ item.deployment }}"
+          - "-o=jsonpath={.spec.template.spec.containers[0].image}"
       register: deployed_images
+      loop:
+        - {deployment: smartcampus, component: backend, digest: "{{ backend_digest }}"}
+        - {deployment: smartcampus-frontend, component: frontend, digest: "{{ frontend_digest }}"}
       changed_when: false
-
-    - name: Confirmer les images du commit Jenkins
-      ansible.builtin.assert:
-        that:
-          - (deployed_images.stdout_lines | select('search', '@' ~ backend_digest ~ '$') | list | length) == 1
-          - (deployed_images.stdout_lines | select('search', '@' ~ frontend_digest ~ '$') | list | length) == 1
+      failed_when: deployed_images.stdout != (release_repository ~ ':' ~ item.component ~ '-' ~ release_tag ~ '@' ~ item.digest)
