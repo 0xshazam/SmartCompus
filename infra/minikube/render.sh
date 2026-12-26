@@ -5,6 +5,8 @@ repository=$1
 tag=$2
 namespace=$3
 claim=$4
+backend_digest=${5:-}
+frontend_digest=${6:-}
 root=$(cd "$(dirname "$0")/../.." && pwd)
 
 # Render from a fresh copy so the workspace and Git manifests stay untouched.
@@ -45,4 +47,9 @@ images:
     newName: $repository
     newTag: frontend-$tag
 EOF
+if [[ -n "$backend_digest" && -n "$frontend_digest" ]]; then
+    # Pin the Azure rollout to the two manifests pushed by this Jenkins build.
+    sed -i "/newTag: backend-/a\    digest: $backend_digest" kustomization.yaml
+    sed -i "/newTag: frontend-/a\    digest: $frontend_digest" kustomization.yaml
+fi
 kubectl apply --server-side --field-manager=smartcampus-release -k .

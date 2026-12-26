@@ -119,6 +119,9 @@ Le job de livraison Azure utilise le `Jenkinsfile` de `main`. Avec `DEPLOY_AZURE
 
 Le dossier [infra/terraform/azure](infra/terraform/azure) contient la VM et le réseau. Créer une fois le groupe `rg-smartcampus`, un compte Storage avec le conteneur privé `tfstate` et le principal de service dédié. Donner au principal le rôle Contributor sur ce groupe et Storage Blob Data Contributor sur le conteneur. Préparer les fournisseurs Azure Compute, Network et Storage dans l’abonnement. Terraform conserve son état dans Azure Blob Storage.
 
+
+Sur PowerShell 7, `./infra/azure/bootstrap.ps1` prépare le groupe, le stockage et le principal dans l’abonnement actif. Les deux fichiers générés dans `.smartcampus-release/azure` restent locaux. Utiliser `sp.json` pour les credentials d’identité Jenkins, puis supprimer cette copie du secret.
+
 Configurer les credentials suivants dans Jenkins.
 
 | Identifiant | Type | Contenu |

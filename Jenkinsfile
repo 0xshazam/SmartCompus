@@ -107,7 +107,7 @@ pipeline {
                         cat azure-verification.json
                     '''
                 }
-                archiveArtifacts artifacts: 'azure-url.txt,azure-verification.json'
+                archiveArtifacts artifacts: 'azure-url.txt,azure-verification.json,azure-*-image.json'
             }
         }
 

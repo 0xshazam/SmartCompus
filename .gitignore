@@ -50,3 +50,4 @@ crash.log
 /minikube-verification.json
 /azure-url.txt
 /azure-verification.json
+/azure-*-image.json

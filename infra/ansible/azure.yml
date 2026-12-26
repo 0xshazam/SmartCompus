@@ -16,6 +16,12 @@
       ansible.builtin.wait_for_connection:
         timeout: 180
 
+    - name: Valider les empreintes des images publiées
+      ansible.builtin.assert:
+        that:
+          - backend_digest is match('^sha256:[a-f0-9]{64}$')
+          - frontend_digest is match('^sha256:[a-f0-9]{64}$')
+
     - name: Charger les secrets de livraison
       ansible.builtin.include_vars:
         file: "{{ vault_file }}"
@@ -95,7 +101,7 @@
 
     - name: Déployer les images du commit et attendre les workloads
       ansible.builtin.command:
-        argv: [bash, /opt/smartcampus/infra/minikube/render.sh, "{{ release_repository }}", "{{ release_tag }}", "{{ release_namespace }}", "{{ mysql_claim }}"]
+        argv: [bash, /opt/smartcampus/infra/minikube/render.sh, "{{ release_repository }}", "{{ release_tag }}", "{{ release_namespace }}", "{{ mysql_claim }}", "{{ backend_digest }}", "{{ frontend_digest }}"]
       changed_when: false
 
     - name: Attendre les trois workloads
@@ -122,5 +128,5 @@
     - name: Confirmer les images du commit Jenkins
       ansible.builtin.assert:
         that:
-          - (release_repository ~ ':backend-' ~ release_tag) in deployed_images.stdout_lines
-          - (release_repository ~ ':frontend-' ~ release_tag) in deployed_images.stdout_lines
+          - (deployed_images.stdout_lines | select('search', '@' ~ backend_digest ~ '$') | list | length) == 1
+          - (deployed_images.stdout_lines | select('search', '@' ~ frontend_digest ~ '$') | list | length) == 1
