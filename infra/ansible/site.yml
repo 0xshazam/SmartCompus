@@ -1,0 +1,8 @@
+---
+- name: Déploiement automatisé de SmartCampus
+  hosts: smartcampus
+  become: false
+  gather_facts: true
+
+  roles:
+    - smartcampus

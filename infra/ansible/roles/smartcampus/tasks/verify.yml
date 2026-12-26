@@ -1,0 +1,33 @@
+---
+- name: Vérifier la disponibilité du frontend SmartCampus
+  ansible.builtin.uri:
+    url: "{{ smartcampus_base_url }}"
+    method: GET
+    status_code: 200
+    follow_redirects: safe
+    timeout: 10
+  register: frontend_health
+  until: frontend_health.status | default(0) == 200
+  retries: "{{ smartcampus_verify_retries }}"
+  delay: "{{ smartcampus_verify_delay }}"
+  changed_when: false
+
+- name: Vérifier le health check du frontend
+  ansible.builtin.uri:
+    url: "{{ smartcampus_health_url }}"
+    method: GET
+    status_code: 200
+    timeout: 10
+  register: smartcampus_health
+  until: smartcampus_health.status | default(0) == 200
+  retries: "{{ smartcampus_verify_retries }}"
+  delay: "{{ smartcampus_verify_delay }}"
+  changed_when: false
+
+- name: Afficher le résultat des vérifications
+  ansible.builtin.debug:
+    msg:
+      - "SmartCampus est accessible."
+      - "Frontend HTTP : {{ frontend_health.status }}"
+      - "Health check HTTP : {{ smartcampus_health.status }}"
+      - "URL : {{ smartcampus_base_url }}"

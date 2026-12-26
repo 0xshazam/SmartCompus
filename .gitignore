@@ -34,3 +34,19 @@ tfplan*
 *.tfvars
 *.tfvars.json
 crash.log
+
+
+# Ansible local secrets
+**/.vault_pass
+**/.vault_pass.txt
+**/vault-password.txt
+*.retry
+
+# Generated Terraform outputs for Ansible
+infra/ansible/terraform_vars.json
+
+# Local backup files
+*.bak
+
+# Additional Terraform plans
+infra/terraform/driftplan

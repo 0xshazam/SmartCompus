@@ -176,6 +176,20 @@ Ouvrir [front sur 8081](http://localhost:8081) et [demo sur 8083](http://localho
 
 Les fichiers HCL et `.terraform.lock.hcl` sont versionnés. Git ignore les fichiers d’état, les plans sauvegardés et les variables locales.
 
+## Ansible · livraison locale (TP 7)
+
+Le [playbook](infra/ansible/site.yml) déploie les images de livraison avec Docker Compose sur le réseau créé par Terraform. Il utilise un fichier chiffré avec Ansible Vault et vérifie le frontend par HTTP.
+
+Depuis WSL, créer le réseau avec Terraform (`terraform apply -target=docker_network.smartcampus_delivery` dans `infra/terraform` après `terraform init`, avec `TF_VAR_docker_host=unix:///var/run/docker.sock` pour Docker Desktop). Fournir en privé le fichier `infra/ansible/secrets/delivery.env.vault` et son mot de passe, puis lancer `bash infra/deploy.sh` depuis la racine du dépôt.
+
+Pour activer le déploiement depuis Jenkins, démarrer Jenkins avec le fichier supplémentaire après avoir créé le réseau.
+
+```powershell
+docker compose -f docker-compose.yml -f docker-compose.ansible.yml up -d --build
+```
+
+Renseigner dans le job le credential `smartcampus-vault-password` et fournir le fichier Vault chiffré dans le workspace. Sur `main`, activer `PUBLISH_IMAGES` et `DEPLOY_APPLICATION`. Ce dernier est désactivé par défaut. Le lancement de développement continue d’utiliser `docker compose up -d`.
+
 ## Tester et contribuer
 
 Depuis `backend/`, exécuter `.\mvnw.cmd -B clean verify` sous PowerShell ou `sh ./mvnw -B clean verify` sous Linux/macOS. Depuis `frontend/`, exécuter `npm ci`, `npm test` puis `npm run build`.

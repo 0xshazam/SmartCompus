@@ -1,0 +1,10 @@
+# Optionnel : accès de Jenkins à la livraison sur le réseau créé par Terraform.
+services:
+  jenkins:
+    networks:
+      - smartcampus-delivery-network
+
+networks:
+  smartcampus-delivery-network:
+    external: true
+    name: ${SMARTCAMPUS_NETWORK_NAME:-smartcampus-dev-delivery-net}
