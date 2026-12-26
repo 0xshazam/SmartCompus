@@ -25,7 +25,7 @@ az group create --name $stateGroup --location $Location --tags project=smartcamp
 az storage account create --name $storage --resource-group $stateGroup --location $Location --sku Standard_LRS --allow-blob-public-access false --min-tls-version TLS1_2 --output none
 
 # Use the current Azure principal's control-plane authorization to create the container.
-az rest --method put --uri "https://management.azure.com${containerScope}?api-version=2025-01-01" --body '{"properties":{"publicAccess":"None"}}' --output none
+az storage container-rm create --storage-account $storage --resource-group $stateGroup --name tfstate --public-access off --output none
 
 $identityFile = Join-Path $local 'sp.json'
 if (!(Test-Path -LiteralPath $identityFile)) {
