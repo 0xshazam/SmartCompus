@@ -67,7 +67,8 @@ pipeline {
                     umask 077
                     mkdir -p "$SMARTCAMPUS_STATE_DIR"
                     test "$(kubectl config current-context)" = smartcampus-release
-                    terraform -chdir=infra/terraform/minikube init -input=false -reconfigure -backend-config="path=$SMARTCAMPUS_STATE_DIR/terraform.tfstate"
+                    export TF_CLI_CONFIG_FILE="$PWD/infra/terraform/minikube/jenkins.tfrc"
+                    terraform -chdir=infra/terraform/minikube init -input=false -lockfile=readonly -reconfigure -backend-config="path=$SMARTCAMPUS_STATE_DIR/terraform.tfstate"
                     terraform -chdir=infra/terraform/minikube validate
                     terraform -chdir=infra/terraform/minikube plan -input=false -var="kubeconfig=$KUBECONFIG" -out="$SMARTCAMPUS_STATE_DIR/smartcampus.tfplan"
                     terraform -chdir=infra/terraform/minikube apply -input=false "$SMARTCAMPUS_STATE_DIR/smartcampus.tfplan"

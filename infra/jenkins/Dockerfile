@@ -51,4 +51,12 @@ RUN cd /tmp/ansible-collections \
         -p /usr/share/ansible/collections \
     && rm -rf /tmp/ansible-collections
 
+# Fournisseur lu depuis le miroir local et vérifié par le fichier de verrouillage Terraform.
+ARG KUBERNETES_PROVIDER_VERSION=2.38.0
+RUN set -eu; \
+    mirror=/opt/terraform/providers/registry.terraform.io/hashicorp/kubernetes; \
+    package="terraform-provider-kubernetes_${KUBERNETES_PROVIDER_VERSION}_linux_${TARGETARCH}.zip"; \
+    mkdir -p "$mirror"; \
+    curl -fsSL --retry 3 "https://releases.hashicorp.com/terraform-provider-kubernetes/$KUBERNETES_PROVIDER_VERSION/$package" -o "$mirror/$package"
+
 USER jenkins
