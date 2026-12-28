@@ -2,6 +2,8 @@
 import json
 import os
 import re
+import time
+from urllib.error import HTTPError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
@@ -17,9 +19,15 @@ def request(url, fields, token=None):
             data = json.dumps(fields).encode()
         else:
             data = urlencode(fields).encode()
-    with urlopen(Request(url, data=data, headers=headers), timeout=30) as response:
-        body = response.read()
-        return response.status, response.headers, json.loads(body) if body else {}
+    for attempt in range(3):
+        try:
+            with urlopen(Request(url, data=data, headers=headers), timeout=30) as response:
+                body = response.read()
+                return response.status, response.headers, json.loads(body) if body else {}
+        except OSError as error:
+            if (token and fields is not None) or isinstance(error, HTTPError) or attempt == 2:
+                raise
+            time.sleep(3)
 
 
 def access_token():
