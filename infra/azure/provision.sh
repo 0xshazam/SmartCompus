@@ -16,5 +16,16 @@ terraform -chdir="$stack" init -input=false -lockfile=readonly -reconfigure \
     -backend-config=container_name=tfstate \
     -backend-config=key=smartcampus.azure.tfstate
 terraform -chdir="$stack" validate
+if [[ ${1:-} == PLAN_DESTROY ]]; then
+    terraform -chdir="$stack" plan -input=false -destroy
+    exit 0
+fi
 terraform -chdir="$stack" plan -input=false -out="$plan"
+# MySQL uses local storage. Never replace the VM during an ordinary deploy.
+terraform -chdir="$stack" show -json "$plan" | python3 -c '
+import json, sys
+for change in json.load(sys.stdin).get("resource_changes", []):
+    if "delete" in change["change"]["actions"]:
+        sys.exit("Refusing to delete or replace " + change["address"])
+'
 terraform -chdir="$stack" apply -input=false "$plan"

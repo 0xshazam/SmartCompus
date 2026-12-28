@@ -69,7 +69,7 @@ Ouvrir [Vite sur le port 3000](http://localhost:3000). L’API écoute sur [8081
 
 ## Livraison et pipeline
 
-Un push sur `main` déclenche Jenkins via le webhook GitHub et ngrok lorsque la CI est en ligne. Le job Azure lance les tests, construit les images à partir du JAR et du frontend compilé, puis les publie sur Docker Hub. Terraform gère la VM et son réseau. Ansible configure K3s et déploie React, Spring Boot et MySQL. Traefik sert l’adresse HTTPS et Nginx relaie `/api` vers Spring Boot.
+Un push sur `main` déclenche Jenkins via le webhook GitHub et ngrok lorsque la CI est en ligne. Le job Azure exécute les tests et réutilise chaque image déjà publiée pour les mêmes sources. Il construit et publie uniquement les images manquantes. Pour une démo, choisir `START` dans `AZURE_ACTION` puis `PAUSE` à la fin. Terraform gère la VM et son réseau. Ansible configure K3s et déploie React, Spring Boot et MySQL. Traefik sert l’adresse HTTPS et Nginx relaie `/api` vers Spring Boot.
 
 Suivre le [guide de déploiement](docs/DEPLOYMENT.md) pour configurer Jenkins, livrer sur Azure, arrêter ou redémarrer la VM et utiliser Minikube. La [démo HTTPS](https://smartcampus-5856bba4.spaincentral.cloudapp.azure.com) est accessible quand la VM de l’équipe est démarrée.
 

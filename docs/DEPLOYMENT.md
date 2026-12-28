@@ -6,7 +6,7 @@ Pour essayer l’application avec les images publiques et Docker Compose, suivre
 
 1. Copier [`.env.example`](../.env.example) en `.env`, renseigner les mots de passe MySQL et le secret JWT, puis lancer `docker compose up -d --build jenkins`. Ouvrir [Jenkins](http://localhost:8080). Sur une installation neuve, récupérer le mot de passe initial avec `docker exec smartcompus-jenkins cat /var/jenkins_home/secrets/initialAdminPassword`.
 2. Installer les plugins **Pipeline**, **Git**, **GitHub**, **NodeJS** et **Credentials Binding**. Dans **Manage Jenkins → Tools**, créer l’installation `NodeJS 22.16.0` et sélectionner cette version.
-3. Créer un job **Pipeline script from SCM** avec le dépôt `git@github.com:0xshazam/SmartCompus.git`, un identifiant SSH autorisé, la clé d’hôte GitHub vérifiée, la branche `*/main` et le chemin `Jenkinsfile`. Un job manuel avec `PUBLISH_IMAGES`, `DEPLOY_AZURE` et `DEPLOY_APPLICATION` décochés suffit pour construire et tester.
+3. Créer un job **Pipeline script from SCM** avec le dépôt `git@github.com:0xshazam/SmartCompus.git`, un identifiant SSH autorisé, la clé d’hôte GitHub vérifiée, la branche `*/main` et le chemin `Jenkinsfile`. Un job manuel avec `AZURE_ACTION=NONE`, `PUBLISH_IMAGES` et `DEPLOY_APPLICATION` décochés suffit pour construire et tester.
 4. Pour publier, ajouter un credential **Username with password** nommé `dockerhub-aymen`, avec un compte autorisé à écrire dans `dgexter/smartcampus` et son jeton. Pour un autre dépôt Docker Hub, mettre à jour `IMAGE_REPO` dans le [Jenkinsfile](../Jenkinsfile) et dans `.env.delivery`.
 
 ### Activer le déclenchement GitHub
@@ -55,7 +55,22 @@ Supprimer la copie de `sp.json` après avoir enregistré les credentials. Pour p
 
 ### Déployer
 
-Dans le job Jenkins sur `main`, choisir **Build with Parameters**, activer `DEPLOY_AZURE` et laisser `DEPLOY_APPLICATION` décoché. Laisser `AZURE_RELEASE_COMMIT` vide pour publier les images du build. Pour redéployer une paire déjà publiée, indiquer les 12 caractères du commit. Jenkins vérifie que ce commit est un ancêtre et que `backend/` et `frontend/` sont identiques.
+Dans **smartcampus-azure → Build with Parameters**, laisser `DEPLOY_APPLICATION` décoché. Choisir `AZURE_ACTION` sur `main`.
+
+| Action | Résultat |
+|---|---|
+| `DEPLOY` | Tests, images nécessaires, Terraform, démarrage de la VM, Ansible, puis réservation HTTPS. La VM reste active. |
+| `START` | Redémarre la VM existante et attend les deux contrôles HTTPS. |
+| `STATUS` | Affiche l’état de la VM dans la console Jenkins. |
+| `PAUSE` | Désalloue la VM et attend l’état `deallocated`. |
+| `PLAN_DESTROY` | Prévisualise les suppressions Terraform sans les appliquer. |
+| `NONE` | CI sans intervention sur Azure. Sur `main`, `PUBLISH_IMAGES` permet aussi de mettre à jour les alias Docker Hub. |
+
+Pour une démo de la version en place, choisir **START** puis **PAUSE** à la fin. Après une livraison interrompue, vérifier **STATUS** et utiliser **PAUSE** si nécessaire. Les actions de gestion de la VM ignorent les tests et la construction des images.
+
+Jenkins lit séparément les empreintes Git de `backend/` et `frontend/`. Il vérifie la présence de chaque tag par une requête HEAD sur Docker Hub. Une modification du frontend seul conserve donc le backend, et une modification de ce guide conserve les deux images. Si un tag manque, Jenkins construit le composant concerné. Une erreur d’accès au registre arrête la livraison. La paire historique du build #8 garde ses tags d’origine. Les nouvelles versions utilisent `tree-<empreinte du dossier>`.
+
+Azure utilise les deux digests exacts. Le champ `release` de `/api/health` identifie le backend. Pour reproduire la paire avec Compose, recopier les lignes `BACKEND_TAG` et `FRONTEND_TAG` de l’artefact `images.env` dans `.env.delivery`. Elles ont priorité sur `IMAGE_TAG`.
 
 [Terraform](../infra/terraform/azure) configure la VM, son IP statique et l’accès SSH limité à l’adresse publique de Jenkins. [Ansible](../infra/ansible/azure.yml) installe K3s, vérifie les empreintes des images et attend les services. MySQL reste interne et utilise un volume persistant. Traefik obtient le certificat HTTPS via Let’s Encrypt.
 
@@ -75,6 +90,10 @@ Après la session, désallouer la VM. Le disque, l’IP statique et l’état Te
 az vm deallocate -g rg-smartcampus -n vm-smartcampus
 ```
 
+### Suppression définitive
+
+MySQL utilise le disque de la VM. Sauvegarder les données hors de la VM et tester la restauration avant toute suppression. Jenkins propose uniquement la prévisualisation. Pour une suppression volontaire, utiliser le même backend distant et les mêmes variables que [provision.sh](../infra/azure/provision.sh), puis exécuter `terraform -chdir=infra/terraform/azure destroy` et examiner le plan avant confirmation. Conserver le stockage de l’état dans le groupe séparé.
+
 ## Livrer sur Minikube
 
 Démarrer un profil dédié et générer le kubeconfig que le conteneur Jenkins utilisera.
@@ -87,7 +106,7 @@ $env:SMARTCAMPUS_KUBE_CONFIG = (Resolve-Path .smartcampus-release\kubeconfig).Pa
 docker compose -f docker-compose.yml -f docker-compose.minikube.yml up -d --build jenkins
 ```
 
-Dans Jenkins, créer `smartcampus-minikube-vault` (**Secret file**) avec les mêmes clés YAML que pour Azure, `smartcampus-minikube-vault-password` et `smartcampus-demo-password` (**Secret text**). Lancer le job avec `DEPLOY_APPLICATION` coché, `DEPLOY_AZURE` et `PUBLISH_IMAGES` décochés. Le test archive `minikube-verification.json`.
+Dans Jenkins, créer `smartcampus-minikube-vault` (**Secret file**) avec les mêmes clés YAML que pour Azure, `smartcampus-minikube-vault-password` et `smartcampus-demo-password` (**Secret text**). Lancer le job avec `DEPLOY_APPLICATION` coché, `AZURE_ACTION=NONE` et `PUBLISH_IMAGES` décoché. Le test archive `minikube-verification.json`.
 
 ```powershell
 kubectl --context smartcampus-release -n smartcampus get pods,pvc

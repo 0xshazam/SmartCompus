@@ -100,7 +100,7 @@
 
     - name: Déployer les images du commit et attendre les workloads
       ansible.builtin.command:
-        argv: [bash, /opt/smartcampus/infra/minikube/render.sh, "{{ release_repository }}", "{{ release_tag }}", "{{ release_namespace }}", "{{ mysql_claim }}", "{{ backend_digest }}", "{{ frontend_digest }}"]
+        argv: [bash, /opt/smartcampus/infra/minikube/render.sh, "{{ release_repository }}", "{{ release_tag }}", "{{ release_namespace }}", "{{ mysql_claim }}", "{{ backend_digest }}", "{{ frontend_digest }}", "{{ frontend_tag }}"]
       changed_when: false
 
     - name: Attendre les trois workloads
@@ -130,7 +130,7 @@
           - "-o=jsonpath={.spec.template.spec.containers[0].image}"
       register: deployed_images
       loop:
-        - {deployment: smartcampus, component: backend, digest: "{{ backend_digest }}"}
-        - {deployment: smartcampus-frontend, component: frontend, digest: "{{ frontend_digest }}"}
+        - {deployment: smartcampus, component: backend, tag: "{{ release_tag }}", digest: "{{ backend_digest }}"}
+        - {deployment: smartcampus-frontend, component: frontend, tag: "{{ frontend_tag }}", digest: "{{ frontend_digest }}"}
       changed_when: false
-      failed_when: deployed_images.stdout != (release_repository ~ ':' ~ item.component ~ '-' ~ release_tag ~ '@' ~ item.digest)
+      failed_when: deployed_images.stdout != (release_repository ~ ':' ~ item.component ~ '-' ~ item.tag ~ '@' ~ item.digest)

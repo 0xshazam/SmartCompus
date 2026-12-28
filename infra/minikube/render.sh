@@ -45,10 +45,10 @@ images:
     newTag: backend-$tag
   - name: smartcampus-frontend
     newName: $repository
-    newTag: frontend-$tag
+    newTag: frontend-${7:-$tag}
 EOF
 if [[ -n "$backend_digest" && -n "$frontend_digest" ]]; then
-    # Pin the Azure rollout to the two manifests pushed by this Jenkins build.
+    # Pin the Azure rollout to the two manifests selected by this Jenkins build.
     sed -i "/newTag: backend-/a\    digest: $backend_digest" kustomization.yaml
     sed -i "/newTag: frontend-/a\    digest: $frontend_digest" kustomization.yaml
 fi

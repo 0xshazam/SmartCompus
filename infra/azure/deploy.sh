@@ -18,6 +18,6 @@ unset AZURE_VAULT_PASSWORD
 printf '[smartcampus]\n%s ansible_user=%s\n' "$vm_ip" "$ssh_user" > "$tmp/inventory.ini"
 ansible-playbook -i "$tmp/inventory.ini" --private-key "$AZURE_SSH_KEY" \
     --vault-password-file "$tmp/vault-password" infra/ansible/azure.yml \
-    -e "vault_file=$AZURE_VAULT release_repository=$IMAGE_REPO release_tag=$IMAGE_TAG" \
+    -e "vault_file=$AZURE_VAULT release_repository=$IMAGE_REPO release_tag=$BACKEND_TAG frontend_tag=$FRONTEND_TAG" \
     -e "backend_digest=$backend_digest frontend_digest=$frontend_digest" \
     -e "smartcampus_hostname=$hostname k3s_version=$K3S_VERSION"

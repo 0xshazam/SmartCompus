@@ -28,8 +28,15 @@ chmod 0700 "$regctl"
 "$regctl" registry set docker.io --blob-chunk 4194304 --blob-max 4194304
 printf '%s' "$REGISTRY_TOKEN" | "$regctl" registry login docker.io --user "$REGISTRY_USER" --pass-stdin
 
-for component in backend frontend; do
-    image="$IMAGE_REPO:$component-$IMAGE_TAG"
+source images.env
+for component in $(cat build.txt); do
+    tag_var="${component^^}_TAG"
+    image="$IMAGE_REPO:$component-${!tag_var}"
+    # A concurrent CI job may have finished while this job was waiting.
+    if digest=$("$regctl" image digest "$image" 2>/dev/null); then
+        printf '{"containerimage.digest":"%s"}\n' "$digest" > "azure-$component-image.json"
+        continue
+    fi
     archive="$tmp/$component.tar"
     docker buildx build --platform linux/amd64 --output "type=oci,dest=$archive" \
         --label "org.opencontainers.image.revision=$GIT_COMMIT" \
@@ -38,4 +45,10 @@ for component in backend frontend; do
     digest=$("$regctl" image digest "$image")
     printf '{"containerimage.digest":"%s"}\n' "$digest" > "azure-$component-image.json"
     rm -f "$archive"
+done
+
+# Only CI promotes the two moving aliases. Copy manifests within Docker Hub.
+for component in $(cat promote.txt); do
+    digest=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["containerimage.digest"])' "azure-$component-image.json")
+    "$regctl" image copy "$IMAGE_REPO@$digest" "$IMAGE_REPO:$component-main"
 done
