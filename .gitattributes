@@ -1,2 +1,3 @@
 infra/minikube/*.sh text eol=lf
 infra/azure/*.sh text eol=lf
+rapports/*.pdf binary

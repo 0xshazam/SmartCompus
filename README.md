@@ -2,6 +2,8 @@
 
 Application de réservation de salles réalisée pour le module **Écosystème DevOps** à l’ENSA Khouribga. Les étudiants et les professeurs consultent les salles disponibles et envoient des demandes. L’administration les approuve ou les refuse.
 
+[Rapport final](rapports/Rapport-final-SmartCampus.pdf) · [Rapports des TP 1 à 7](rapports/)
+
 ## Essayer l’application
 
 Il suffit d’avoir Git et Docker Desktop avec Compose v2. Depuis PowerShell, cloner le dépôt et préparer la configuration de livraison.

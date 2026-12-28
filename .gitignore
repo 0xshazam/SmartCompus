@@ -51,3 +51,6 @@ crash.log
 /azure-url.txt
 /azure-verification.json
 /azure-*-image.json
+
+# Local agent skills
+/.agents/skills/
